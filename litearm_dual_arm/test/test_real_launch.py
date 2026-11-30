@@ -61,9 +61,45 @@ def test_real_launch_declares_safety_and_control_arguments():
         "bridge_max_joint_velocity",
         "mounts_file",
         "scene",
+        "task",
+        "task_plan_only",
+        "task_config",
+        "task_scene",
+        "carry_start_mode",
+        "task_output",
+        "task_timeout",
         "ros_domain_id",
         "ros_localhost_only",
     } <= names
+
+
+def test_carry_arguments_cover_real_machine_overrides():
+    module = _launch_module()
+    arguments = module._carry_arguments(
+        config="/tmp/carry.yaml",
+        scene_config="/tmp/scenes.yaml",
+        scene="none",
+        output="/tmp/metrics.json",
+        timeout="45.0",
+        plan_only=True,
+        ik_start=True,
+    )
+    assert arguments[:10] == [
+        "--config", "/tmp/carry.yaml",
+        "--scene-config", "/tmp/scenes.yaml",
+        "--scene", "none",
+        "--output", "/tmp/metrics.json",
+        "--timeout", "45.0",
+    ]
+    assert "--plan-only" in arguments
+    assert "--ik-start" in arguments
+
+    execute_arguments = module._carry_arguments(
+        config="c", scene_config="s", scene="none",
+        output="o", timeout="1.0", plan_only=False, ik_start=False,
+    )
+    assert "--plan-only" not in execute_arguments
+    assert "--ik-start" not in execute_arguments
 
 
 def test_real_launch_is_plan_only_by_default_and_uses_state_only_bridge():
@@ -78,3 +114,15 @@ def test_real_launch_is_plan_only_by_default_and_uses_state_only_bridge():
 def test_real_launch_starts_no_simulator():
     text = LAUNCH.read_text(encoding="utf-8")
     assert "dual_arm_sim.py" not in text
+
+
+def test_real_launch_can_run_carry_task():
+    text = LAUNCH.read_text(encoding="utf-8")
+    assert '"task", default_value="none"' in text
+    assert '"task_plan_only", default_value="false"' in text
+    assert '"carry_start_mode", default_value="ik"' in text
+    assert "dual_carry_demo.py" in text
+    # 任务自己注入场景，避免和通用场景节点叠加。
+    assert 'if task == "none" and scene' in text
+    # 只规划入口不能建 action server；真机默认 execute:=false。
+    assert "task_plan_only_effective = (not execute) or task_plan_only" in text

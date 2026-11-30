@@ -14,6 +14,8 @@
 
     ros2 run litearm_dual_arm dual_carry_demo.py --plan-only
     ros2 run litearm_dual_arm dual_carry_demo.py
+    # 真机：起点现场 IK，且不注入台架参考场景
+    ros2 run litearm_dual_arm dual_carry_demo.py --ik-start --scene none
 """
 
 from __future__ import annotations
@@ -381,6 +383,14 @@ class CarryDemo:
         self.args = args
         self.client = client
         self.config = load_carry_config(args.config)
+        # 真机/改挂载后 YAML 里的固定起始解可能不再成立：
+        # --ik-start 让起点回到 /compute_ik；--scene none 跳过场景注入。
+        scene_override = (getattr(args, "scene", "") or "").strip()
+        if scene_override:
+            self.config["scene"] = scene_override
+        if getattr(args, "ik_start", False):
+            self.config["start_left_rad"] = None
+            self.config["start_right_rad"] = None
         self.poses = _carry_poses(self.config)
         self.motion = self.config["motion"]
         self.tolerance = self.config["validation"]
@@ -705,6 +715,16 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="", help="dual_carry.yaml path")
     parser.add_argument("--scene-config", default="", help="dual_scenes.yaml path")
+    parser.add_argument(
+        "--scene",
+        default="",
+        help="override dual_carry.yaml scene; 'none' skips scene injection",
+    )
+    parser.add_argument(
+        "--ik-start",
+        action="store_true",
+        help="ignore start_left_rad/start_right_rad and solve the start via IK",
+    )
     parser.add_argument(
         "--output", default="/tmp/litearm_dual_carry_metrics.json"
     )

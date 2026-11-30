@@ -173,6 +173,62 @@ ros2 run litearm_dual_arm acceptance_alternating.sh --plan-only
 当前实测六个阶段全部规划/复检/执行成功，空闲臂偏差为 0，双臂阶段同步误差
 约 3–10 ms。
 
+### 3.3 MuJoCo 夹爪交接与 180° 重定向
+
+`dual_arm_handover_mujoco.launch.py` 是带夹爪的 MuJoCo 物理入口，不替换上面的
+确定性 sim。MoveIt 负责 IK、避碰规划和轨迹采样复检；MuJoCo 节点
+`dual_arm_mujoco.py` 负责动力学、接触和夹爪；Planning Scene 里同步维护
+`AttachedCollisionObject`，完成「world → attached left → attached right →
+world」的抓取权转移。
+
+夹爪通过 `config/dual_arm_mounts_litegrip.yaml` opt-in；默认
+`dual_arm_mounts.yaml` 仍是 `tool: none`，上面的 carry/alternating 模型和测试
+不受影响。
+
+```bash
+# 需要 MuJoCo 3.x（Humble 的系统 Python 3.10）
+/usr/bin/python3 -m pip install mujoco
+
+ros2 launch litearm_dual_arm dual_arm_handover_mujoco.launch.py
+ros2 launch litearm_dual_arm dual_arm_handover_mujoco.launch.py use_rviz:=false
+ros2 launch litearm_dual_arm dual_arm_handover_mujoco.launch.py viewer:=true
+
+ros2 run litearm_dual_arm acceptance_handover_mujoco.sh
+```
+
+交接任务是有状态的：抓取、附着和交接权在各阶段之间传递，所以必须在执行模式下
+运行。`execute:=false` 与 `--plan-only` 会在第一段笛卡尔路径停住，因为仿真里
+的机械臂状态不会推进。
+
+`task:=regrasp` 的阶段：
+
+```text
+左臂从 +Y 侧抓长条工件（y=+0.13）
+  → 抬到交接位
+  → 右臂从下方抓工件重心（左臂仍夹持）
+  → Planning Scene 附着权 left → right
+  → 左臂张开、撤退
+  → 右臂绕世界 Z 转 180°
+  → 右臂放到 x=0.40 的放置立柱
+  → 张开、工件回到 world
+```
+
+指标写在 `--output`（默认 `/tmp/litearm_dual_handover_metrics.json`）：
+每阶段的规划/复检/执行、附着与释放、工件位姿、`position_error_m`、
+`orientation_error_rad`、`yaw_change_deg`、`min_object_z_m` 和 `dropped`。
+
+限制：
+
+- 仅仿真；没有真机授权/急停/标定门控。
+- 挂载仍是台架参考值；交接位姿和工件尺寸是按当前 KDL IK/碰撞结果验证的，
+  换挂载、换工件或换夹爪后必须重算。
+- 取料/放置立柱是任务内可撤回的工装：取料后撤掉取料柱，放料前撤掉放置柱，
+  放到位后再伸出，避免右臂小臂与立柱相撞。
+- 夹爪力来自 MuJoCo 力限执行器，不是 LiteGrip CAN 力控。
+- 夹爪闭合后用「运动学抓持」把工件每步对齐到夹爪基座 × 相对位姿，避免平行夹爪
+  在毫米级对中误差和 weld 软约束下打滑；其余刚体/接触仍由 MuJoCo 计算，但这不是
+  真机力控/摩擦模型。
+
 ## 4. 验收探针
 
 `dual_arm_probe.py` 通过 `/plan_kinematic_path` 规划，再对轨迹均匀采样调用
@@ -248,12 +304,15 @@ left  base_link: [0.0,  0.38, 0.0]
 right base_link: [0.0, -0.38, 0.0]
 ```
 
-两臂并排、基座相距 0.76 m，各自向 +X 伸展。**这不是实测值**，真机执行前
-必须测量左右基座在 `world` 下的 xyz/rpy，并置：
+两臂并排、基座相距 0.76 m、同向 yaw=+90°，各自向 +X 伸展。**这不是实测值**，真机执行前
+必须测量左右基座在 `world` 下的 xyz/rpy。推荐把实测值放在单独的站点文件
+（本工位见 `config/dual_arm_mounts_bench.yaml`，`measured: true`），再用
+`mounts_file:=` 传给 launch；出厂默认保持 `measured: false`，避免别人直接
+拿你的安装几何去执行：
 
-```yaml
-calibration:
-  measured: true
+```bash
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  mounts_file:=$(ros2 pkg prefix litearm_dual_arm)/share/litearm_dual_arm/config/dual_arm_mounts_bench.yaml
 ```
 
 改挂载后，`dual_goals.yaml` 里的目标也要重新做 FK/碰撞校验，不能直接沿用。
@@ -298,8 +357,8 @@ ros2 run litearm_dual_arm acceptance_alternating.sh --plan-only
 前置条件：
 
 - `litearm_ros2_control` 已支持 `side:=left|right`；
-- 左右基座已按实际安装测量，`dual_arm_mounts.yaml` 的
-  `calibration.measured: true`；
+- 左右基座已按实际安装测量，所用 mounts 文件（如
+  `dual_arm_mounts_bench.yaml`）的 `calibration.measured: true`；
 - 两个 USB 口用 `/dev/serial/by-id/` 明确区分；
 - 物理急停在岗、工作空间已清空。
 
@@ -360,13 +419,123 @@ ros2 launch litearm_dual_arm dual_arm_real.launch.py \
 - `authorization:=I_UNDERSTAND_DUAL_ARM_MOTION`；
 - `estop_verified:=true`；
 - `workspace_verified:=true`；
-- `dual_arm_mounts.yaml` 的 `calibration.measured: true`。
+- 所用 mounts 文件（如 `dual_arm_mounts_bench.yaml`）的
+  `calibration.measured: true`。
 
 首轮只做单臂、小幅度、低速运动；确认后再做双臂。`dual_arm_real.launch.py`
 不替代物理急停，bridge 的 `/litearm_dual_arm/stop` 只是 fail-closed 软件停止。
 
 真机场景默认 `scene:=none`。`dual_static` 是台架参考场景，只有确认与实际
 工位一致时才传 `scene:=dual_static`。
+
+### 8.4 真机同步搬运任务（可选）
+
+`task:=carry` 把确定性仿真里的同步搬运接到真机栈上，仍受上面的 execute 门控：
+
+```bash
+# 首轮：只规划
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  start_control:=true \
+  left_port:=/dev/serial/by-id/<left-arm> \
+  right_port:=/dev/serial/by-id/<right-arm> \
+  task:=carry
+
+# 执行：在 8.3 的四道门控之外，确认工位已清空、托盘位姿与配置一致
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  start_control:=true \
+  left_port:=/dev/serial/by-id/<left-arm> \
+  right_port:=/dev/serial/by-id/<right-arm> \
+  task:=carry execute:=true \
+  authorization:=I_UNDERSTAND_DUAL_ARM_MOTION \
+  estop_verified:=true workspace_verified:=true
+```
+
+- `carry_start_mode`：默认 `ik`，用 `/compute_ik` 现场求起始位形；真机基座
+  与台架不同，YAML 里的固定解会通不过 FK 核对。设成 `config` 才使用
+  `start_left_rad` / `start_right_rad`。
+- `task_scene`：默认 `none`，不注入台架参考工作台；确认 `dual_carry_static`
+  与实际工位一致后再传。
+- `task_plan_only:=true`：即使 `execute:=true` 也只规划。
+- `task_output`：指标 JSON，默认 `/tmp/litearm_dual_carry_real_metrics.json`。
+- `execute:=false` 时任务自动进入 `--plan-only`，不会创建 bridge action 依赖。
+- 任务仍是无夹爪、无托盘物理的“两法兰同步轨迹”；真机端盘还需要工装、接触
+  与力控，这一步不替代那些工作。
+
+### 8.5 本工位运行指令（参考）
+
+以下是 2026-11-30 本工位的实际运行记录：左臂 `395A39653135`、右臂
+`395E39433135`，挂载使用实测站点文件 `dual_arm_mounts_bench.yaml`
+（间距 0.6 m、yaw 270°、`measured: true`）。换线序、换安装或换工位后，
+串口路径和站点文件必须同步修改。
+
+```bash
+cd ~/litearm_ws
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+```
+
+**只规划（预检 + 探针）**
+
+```bash
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  start_control:=true \
+  left_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395A39653135-if01 \
+  right_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395E39433135-if01 \
+  mounts_file:=/home/yrs/litearm_ws/install/litearm_dual_arm/share/litearm_dual_arm/config/dual_arm_mounts_bench.yaml \
+  execute:=false
+```
+
+```bash
+# 另一个终端：只规划验收探针。domain 必须与 launch 的固定值一致
+source /opt/ros/humble/setup.bash
+source ~/litearm_ws/install/setup.bash
+export ROS_DOMAIN_ID=42 ROS_LOCALHOST_ONLY=1
+ros2 run litearm_dual_arm dual_arm_probe.py --target both_safe --samples 20
+```
+
+**门控执行**
+
+```bash
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  start_control:=true \
+  left_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395A39653135-if01 \
+  right_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395E39433135-if01 \
+  mounts_file:=/home/yrs/litearm_ws/install/litearm_dual_arm/share/litearm_dual_arm/config/dual_arm_mounts_bench.yaml \
+  execute:=true \
+  authorization:=I_UNDERSTAND_DUAL_ARM_MOTION \
+  estop_verified:=true \
+  workspace_verified:=true
+```
+
+**carry：先只规划，再执行**
+
+```bash
+# 只规划
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  start_control:=true \
+  left_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395A39653135-if01 \
+  right_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395E39433135-if01 \
+  mounts_file:=/home/yrs/litearm_ws/install/litearm_dual_arm/share/litearm_dual_arm/config/dual_arm_mounts_bench.yaml \
+  task:=carry \
+  task_plan_only:=true \
+  execute:=false
+
+# 门控执行
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  start_control:=true \
+  left_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395A39653135-if01 \
+  right_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395E39433135-if01 \
+  mounts_file:=/home/yrs/litearm_ws/install/litearm_dual_arm/share/litearm_dual_arm/config/dual_arm_mounts_bench.yaml \
+  task:=carry \
+  execute:=true \
+  authorization:=I_UNDERSTAND_DUAL_ARM_MOTION \
+  estop_verified:=true \
+  workspace_verified:=true
+```
+
+> ⚠ `dual_goals.yaml` 和 `dual_carry.yaml` 的位形目前仍按 ±0.38 m、yaw +90°
+> 的挂载验证。本工位（0.3 m、270°）执行前必须重新做 IK/FK 与碰撞校验；
+> 未重新校核前只运行只规划命令。
 
 ## 9. 下一步
 

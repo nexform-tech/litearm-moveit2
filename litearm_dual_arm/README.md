@@ -189,6 +189,69 @@ Targets come from `dual_goals.yaml` (`left_safe`, `right_safe`, `left_ready`,
 All six stages plan, validate, and execute successfully; idle-arm deviation is
 0, and dual-arm stage synchronization error is about 3–10 ms.
 
+### 3.3 MuJoCo gripper handover and 180° reorientation
+
+`dual_arm_handover_mujoco.launch.py` is the gripper-enabled MuJoCo physics entry.
+It does not replace the deterministic simulation above. MoveIt performs IK,
+collision-aware planning, and trajectory sampling; the MuJoCo node
+`dual_arm_mujoco.py` owns dynamics, contact, and the grippers; the Planning Scene
+tracks `AttachedCollisionObject` through `world → attached left → attached
+right → world`.
+
+The gripper is opt-in through `config/dual_arm_mounts_litegrip.yaml`. The default
+`dual_arm_mounts.yaml` still uses `tool: none`, so the carry/alternating models
+and tests are unchanged.
+
+```bash
+# MuJoCo 3.x for the ROS Humble system Python 3.10
+/usr/bin/python3 -m pip install mujoco
+
+ros2 launch litearm_dual_arm dual_arm_handover_mujoco.launch.py
+ros2 launch litearm_dual_arm dual_arm_handover_mujoco.launch.py use_rviz:=false
+ros2 launch litearm_dual_arm dual_arm_handover_mujoco.launch.py viewer:=true
+
+ros2 run litearm_dual_arm acceptance_handover_mujoco.sh
+```
+
+The handover task is sequential: the grasp, attachment, and transfer state carry
+from one stage to the next, so it only runs with execution enabled. `execute:=false`
+and `--plan-only` stop at the first Cartesian stage because the simulated arm
+state does not advance.
+
+`task:=regrasp` phases:
+
+```text
+left_arm picks the long bar from the +Y side (y=+0.13)
+  → lifts to the handover pose
+  → right_arm grasps the centre of mass from below (left still holds)
+  → Planning Scene ownership: left → right
+  → left_arm opens and retreats
+  → right_arm yaws 180° about world Z
+  → right_arm places the bar on the cradle at x=0.40
+  → opens; the object returns to the world
+```
+
+Metrics go to `--output` (default
+`/tmp/litearm_dual_handover_metrics.json`): per-stage planning/validation/
+execution, attach/detach events, object pose, `position_error_m`,
+`orientation_error_rad`, `yaw_change_deg`, `min_object_z_m`, and `dropped`.
+
+Limitations:
+
+- Simulation only; no real-machine authorization, e-stop, or calibration gate.
+- Mounts are still reference values. The handover poses and object dimensions
+  are validated for the current KDL IK/collision setup; re-derive them after a
+  mount, tool, or object change.
+- The pick and place posts are retractable fixtures: the pick posts are
+  retracted after the pick, and the place posts are retracted for the approach
+  and extended under the bar before release, avoiding forearm collisions.
+- Gripper force comes from MuJoCo force-limited actuators, not LiteGrip CAN
+  force control.
+- After closing, a kinematic grasp keeps the object aligned to the gripper base
+  times the captured relative pose every step, so the parallel jaw cannot slip
+  on millimetre-level alignment error. The rest of the rigid-body/contact
+  simulation still runs, but this is not a real force/friction model.
+
 ## 4. Acceptance probe
 
 `dual_arm_probe.py` plans through `/plan_kinematic_path`, samples the trajectory,
@@ -265,9 +328,18 @@ left  base_link: [0.0,  0.38, 0.0]
 right base_link: [0.0, -0.38, 0.0]
 ```
 
-The arms stand side by side, 0.76 m apart, reaching toward +X. These are **not**
+The arms stand side by side, 0.76 m apart, with yaw=+90°, reaching toward +X.
+These are **not**
 measurements. Before real-machine execution, measure each base in `world` and
-set `calibration.measured: true`.
+put the measured values in a site file (this bench uses
+`config/dual_arm_mounts_bench.yaml` with `measured: true`), then pass it with
+`mounts_file:=`. The shipped default stays `measured: false` so nobody can
+execute with your mounting geometry by accident:
+
+```bash
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  mounts_file:=$(ros2 pkg prefix litearm_dual_arm)/share/litearm_dual_arm/config/dual_arm_mounts_bench.yaml
+```
 
 After changing the mounts, recompute the FK/collision checks behind
 `dual_goals.yaml`; do not reuse the old targets. The current `tool.type` is
@@ -318,8 +390,8 @@ Coverage:
 Prerequisites:
 
 - `litearm_ros2_control` supports `side:=left|right`;
-- both bases are measured and `dual_arm_mounts.yaml` has
-  `calibration.measured: true`;
+- both bases are measured and the mounts file you pass (for example
+  `dual_arm_mounts_bench.yaml`) has `calibration.measured: true`;
 - the two USB devices are selected by `/dev/serial/by-id/`;
 - the physical emergency stop is in place and the workspace is clear.
 
@@ -381,7 +453,8 @@ ros2 launch litearm_dual_arm dual_arm_real.launch.py \
 - `authorization:=I_UNDERSTAND_DUAL_ARM_MOTION`;
 - `estop_verified:=true`;
 - `workspace_verified:=true`;
-- `calibration.measured: true` in `dual_arm_mounts.yaml`.
+- `calibration.measured: true` in the mounts file in use (for example
+  `dual_arm_mounts_bench.yaml`).
 
 Start with one arm, a small motion, and low speed; then move to both arms. The
 real launch does not replace the physical emergency stop; the bridge's
@@ -389,6 +462,121 @@ real launch does not replace the physical emergency stop; the bridge's
 
 The real scene defaults to `scene:=none`. `dual_static` is a bench reference;
 pass it only after confirming it matches the real workcell.
+
+### 8.4 Real-machine synchronized carry (optional)
+
+`task:=carry` wires the deterministic carry task onto the real stack. It is still
+governed by the execute gate above.
+
+```bash
+# First pass: plan only
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  start_control:=true \
+  left_port:=/dev/serial/by-id/<left-arm> \
+  right_port:=/dev/serial/by-id/<right-arm> \
+  task:=carry
+
+# Execute: on top of the four gates in 8.3, clear the cell and confirm the
+# tray pose matches the configuration first.
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  start_control:=true \
+  left_port:=/dev/serial/by-id/<left-arm> \
+  right_port:=/dev/serial/by-id/<right-arm> \
+  task:=carry execute:=true \
+  authorization:=I_UNDERSTAND_DUAL_ARM_MOTION \
+  estop_verified:=true workspace_verified:=true
+```
+
+- `carry_start_mode`: defaults to `ik`, solving the start poses with
+  `/compute_ik`. Real bases differ from the bench, so the fixed solutions in the
+  YAML would fail the FK check. Use `config` to consume
+  `start_left_rad` / `start_right_rad` instead.
+- `task_scene`: defaults to `none`, so the bench-reference worktable is not
+  injected. Pass `dual_carry_static` only after confirming it matches the cell.
+- `task_plan_only:=true`: plan only even when `execute:=true`.
+- `task_output`: metrics JSON, default
+  `/tmp/litearm_dual_carry_real_metrics.json`.
+- With `execute:=false` the task automatically runs `--plan-only`, so it does
+  not depend on the bridge action servers.
+- The task still has no gripper or tray physics; it is a synchronized two-flange
+  trajectory. Real tray handling still needs tooling, contact and force control.
+
+### 8.5 This cell's run commands (reference)
+
+The commands below are the actual runs from this cell on 2026-11-30: left arm
+`395A39653135`, right arm `395E39433135`, mounts from the measured site file
+`dual_arm_mounts_bench.yaml` (0.6 m apart, yaw 270°, `measured: true`). After
+re-wiring, moving the bases or changing cells, update both the serial paths and
+the site file.
+
+```bash
+cd ~/litearm_ws
+source /opt/ros/humble/setup.bash
+source install/setup.bash
+```
+
+**Plan only (preflight + probe)**
+
+```bash
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  start_control:=true \
+  left_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395A39653135-if01 \
+  right_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395E39433135-if01 \
+  mounts_file:=/home/yrs/litearm_ws/install/litearm_dual_arm/share/litearm_dual_arm/config/dual_arm_mounts_bench.yaml \
+  execute:=false
+```
+
+```bash
+# Second terminal: plan-only acceptance probe. The domain must match the launch.
+source /opt/ros/humble/setup.bash
+source ~/litearm_ws/install/setup.bash
+export ROS_DOMAIN_ID=42 ROS_LOCALHOST_ONLY=1
+ros2 run litearm_dual_arm dual_arm_probe.py --target both_safe --samples 20
+```
+
+**Gated execution**
+
+```bash
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  start_control:=true \
+  left_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395A39653135-if01 \
+  right_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395E39433135-if01 \
+  mounts_file:=/home/yrs/litearm_ws/install/litearm_dual_arm/share/litearm_dual_arm/config/dual_arm_mounts_bench.yaml \
+  execute:=true \
+  authorization:=I_UNDERSTAND_DUAL_ARM_MOTION \
+  estop_verified:=true \
+  workspace_verified:=true
+```
+
+**carry: plan first, then execute**
+
+```bash
+# Plan only
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  start_control:=true \
+  left_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395A39653135-if01 \
+  right_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395E39433135-if01 \
+  mounts_file:=/home/yrs/litearm_ws/install/litearm_dual_arm/share/litearm_dual_arm/config/dual_arm_mounts_bench.yaml \
+  task:=carry \
+  task_plan_only:=true \
+  execute:=false
+
+# Gated execution
+ros2 launch litearm_dual_arm dual_arm_real.launch.py \
+  start_control:=true \
+  left_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395A39653135-if01 \
+  right_port:=/dev/serial/by-id/usb-STMicroelectronics_STM32_Virtual_ComPort_395E39433135-if01 \
+  mounts_file:=/home/yrs/litearm_ws/install/litearm_dual_arm/share/litearm_dual_arm/config/dual_arm_mounts_bench.yaml \
+  task:=carry \
+  execute:=true \
+  authorization:=I_UNDERSTAND_DUAL_ARM_MOTION \
+  estop_verified:=true \
+  workspace_verified:=true
+```
+
+> ⚠ The poses in `dual_goals.yaml` and `dual_carry.yaml` are still validated for
+> ±0.38 m and yaw +90°. Re-run the IK/FK and collision checks before executing
+> in this cell (0.3 m, 270°); until then, run the plan-only commands.
 
 ## 9. Next steps
 

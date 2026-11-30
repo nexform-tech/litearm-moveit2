@@ -18,9 +18,14 @@ install(PROGRAMS
   scripts/dual_arm_task_client.py
   scripts/dual_carry_demo.py
   scripts/dual_alternating_demo.py
+  scripts/mujoco_mesh_cache.py
+  scripts/generate_mujoco_model.py
+  scripts/dual_arm_mujoco.py
+  scripts/dual_handover_demo.py
   scripts/acceptance_dual_arm.sh
   scripts/acceptance_carry.sh
   scripts/acceptance_alternating.sh
+  scripts/acceptance_handover_mujoco.sh
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -56,6 +61,15 @@ if(BUILD_TESTING)
     PYTHON_EXECUTABLE ${LITEARM_PYTEST_PYTHON}
     ENV PYTEST_DISABLE_PLUGIN_AUTOLOAD=1)
   ament_add_pytest_test(test_alternating test/test_alternating.py
+    PYTHON_EXECUTABLE ${LITEARM_PYTEST_PYTHON}
+    ENV PYTEST_DISABLE_PLUGIN_AUTOLOAD=1)
+  ament_add_pytest_test(test_gripper_model test/test_gripper_model.py
+    PYTHON_EXECUTABLE ${LITEARM_PYTEST_PYTHON}
+    ENV PYTEST_DISABLE_PLUGIN_AUTOLOAD=1)
+  ament_add_pytest_test(test_mujoco_model test/test_mujoco_model.py
+    PYTHON_EXECUTABLE ${LITEARM_PYTEST_PYTHON}
+    ENV PYTEST_DISABLE_PLUGIN_AUTOLOAD=1)
+  ament_add_pytest_test(test_handover test/test_handover.py
     PYTHON_EXECUTABLE ${LITEARM_PYTEST_PYTHON}
     ENV PYTEST_DISABLE_PLUGIN_AUTOLOAD=1)
 endif()

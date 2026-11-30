@@ -1,0 +1,71 @@
+# dual_handover_scenes.yaml — MuJoCo 交接任务的静态工位与可动工件。
+#
+# 与 dual_scenes.yaml 同一套 objects/scenes 结构；额外字段：
+#   movable: true   物体是自由刚体（MuJoCo 里加 free joint）
+#   mass: <kg>      可动物体质量
+#   friction: [滑动, 扭转, 滚动]
+#
+# 几何按物理尺寸给出（没有 MoveIt 侧的安全膨胀）；poses 是物体中心。
+#
+# 布置说明
+# ========
+# 长条工件沿 Y 轴放置，架在两侧的窄立柱上（y=±0.05）。左臂抓 +Y 端
+# （y≈+0.13），右臂在交接后抓重心（y≈0），两根立柱都不会挡住手指。
+# 放置位同样用两根立柱，右臂把工件放到 x=0.45 的立柱上再松开。
+#
+# 这些坐标是参考布置，实施时需按实际 IK/碰撞结果微调。
+frame: world
+
+safety:
+  # MoveIt 侧不额外膨胀，保证抓取几何与 MuJoCo 一致。
+  obstacle_padding_m: 0.0
+  robot_padding_m: 0.0
+
+objects:
+  worktable:
+    type: box
+    # 从 x=0.18 开始，避开 x≈0 处的臂基座/肩部几何。
+    pose: [0.565, 0.0, -0.035]
+    dimensions: [0.770, 0.900, 0.060]
+
+  pick_post_l:
+    type: box
+    pose: [0.32, 0.03, 0.1725]
+    dimensions: [0.020, 0.020, 0.355]
+
+  pick_post_r:
+    type: box
+    pose: [0.32, -0.03, 0.1725]
+    dimensions: [0.020, 0.020, 0.355]
+
+  place_post_l:
+    type: box
+    pose: [0.40, 0.09, 0.2000]
+    dimensions: [0.060, 0.020, 0.410]
+
+  place_post_r:
+    type: box
+    pose: [0.40, -0.09, 0.2000]
+    dimensions: [0.060, 0.020, 0.410]
+
+  handover_bar:
+    type: box
+    pose: [0.32, 0.0, 0.365]
+    dimensions: [0.030, 0.300, 0.030]
+    mass: 0.10
+    movable: true
+    friction: [1.50, 0.020, 0.001]
+
+scenes:
+  handover_static:
+    - worktable
+    - pick_post_l
+    - pick_post_r
+    - place_post_l
+    - place_post_r
+    - handover_bar
+
+# 任务目标点（只用于显示/指标，不参与碰撞）。
+sites:
+  place_target:
+    pose: [0.40, 0.0, 0.420]

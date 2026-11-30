@@ -1,0 +1,28 @@
+# dual_arm_mounts_bench.yaml — 本工位（2026-11-30）实测的左右基座安装。
+#
+# 格式与出厂参考 dual_arm_mounts.yaml 相同，区别是 calibration.measured
+# 为 true。真机执行必须显式传入：
+#
+#   mounts_file:=$(ros2 pkg prefix litearm_dual_arm)/share/litearm_dual_arm/config/dual_arm_mounts_bench.yaml
+#
+# 换安装、改台面后必须重新测量并更新本文件；不要把它当作出厂默认值。
+frame: world
+
+calibration:
+  measured: true
+  note: >-
+    2026-11-30 真机实测：左右基座 y=±0.3 m（间距 0.6 m）、同向 yaw=270°
+    （-90°）、基座平面 z=0。执行前仍需复核两臂共享工作空间的干涉区域。
+
+left:
+  xyz: [0.0, 0.325, 0.0]
+  rpy: [0.0, 0.0, 4.71238898038469]  # 270 deg
+
+right:
+  xyz: [0.0, -0.325, 0.0]
+  rpy: [0.0, 0.0, 4.71238898038469]  # 270 deg
+
+tool:
+  type: none
+  length: 0.0
+  radius: 0.0

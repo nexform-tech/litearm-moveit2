@@ -60,6 +60,39 @@ from launch_ros.parameter_descriptions import ParameterValue
 
 DEFAULT_DOMAIN_ID = "42"
 MOTION_TOKEN = "I_UNDERSTAND_DUAL_ARM_MOTION"
+CARRY_METRICS_DEFAULT = "/tmp/litearm_dual_carry_real_metrics.json"
+VALID_TASKS = ("none", "carry")
+CARRY_START_MODES = ("ik", "config")
+
+
+def _carry_arguments(
+    *,
+    config: str,
+    scene_config: str,
+    scene: str,
+    output: str,
+    timeout: str,
+    plan_only: bool,
+    ik_start: bool,
+) -> list[str]:
+    """组装 dual_carry_demo.py 的参数；纯函数，便于单测。"""
+    arguments = [
+        "--config",
+        config,
+        "--scene-config",
+        scene_config,
+        "--scene",
+        scene,
+        "--output",
+        output,
+        "--timeout",
+        timeout,
+    ]
+    if plan_only:
+        arguments.append("--plan-only")
+    if ik_start:
+        arguments.append("--ik-start")
+    return arguments
 
 
 def _parse_bool(value, fallback=False):
@@ -135,6 +168,27 @@ def _declare_arguments():
         DeclareLaunchArgument(
             "scene", default_value="none",
             description="可选静态场景名；真机默认 none，dual_static 只是台架参考"),
+        DeclareLaunchArgument(
+            "task", default_value="none", choices=list(VALID_TASKS),
+            description="启动后运行的内置任务；carry = 双臂同步搬运（默认 none）"),
+        DeclareLaunchArgument(
+            "task_plan_only", default_value="false",
+            description="true = 即使 execute:=true，任务也只规划不执行"),
+        DeclareLaunchArgument(
+            "task_config", default_value="",
+            description="任务配置；空 = 包内 config/dual_carry.yaml"),
+        DeclareLaunchArgument(
+            "task_scene", default_value="none",
+            description="任务规划场景名；默认 none，dual_carry_static 只是台架参考"),
+        DeclareLaunchArgument(
+            "carry_start_mode", default_value="ik", choices=list(CARRY_START_MODES),
+            description="carry 起始位形：ik = 现场求解；config = 用 YAML 固定解"),
+        DeclareLaunchArgument(
+            "task_output", default_value="",
+            description="任务指标 JSON；空 = " + CARRY_METRICS_DEFAULT),
+        DeclareLaunchArgument(
+            "task_timeout", default_value="60.0",
+            description="任务等待 MoveIt/bridge 的超时（s）"),
         DeclareLaunchArgument(
             "robot_padding_m", default_value="0.02",
             description="MoveIt 机器人碰撞体统一膨胀（m）"),
@@ -224,6 +278,19 @@ def _launch_setup(context, *_args, **_kwargs):
     right_port = resolve("right_port").strip()
     clear_faults = "true" if _parse_bool(resolve("clear_faults"), True) else "false"
     preflight = _parse_bool(resolve("preflight"), True)
+    task = resolve("task").strip().lower() or "none"
+    task_plan_only = _parse_bool(resolve("task_plan_only"), False)
+    task_config = resolve("task_config").strip()
+    task_scene = resolve("task_scene").strip() or "none"
+    carry_start_mode = resolve("carry_start_mode").strip().lower() or "ik"
+    task_output = resolve("task_output").strip()
+    task_timeout = _positive_float(resolve, "task_timeout")
+    if task not in VALID_TASKS:
+        raise RuntimeError("task must be one of " + ", ".join(VALID_TASKS))
+    if carry_start_mode not in CARRY_START_MODES:
+        raise RuntimeError(
+            "carry_start_mode must be one of " + ", ".join(CARRY_START_MODES)
+        )
 
     try:
         robot_padding = float(resolve("robot_padding_m"))
@@ -391,6 +458,29 @@ def _launch_setup(context, *_args, **_kwargs):
         ]
     )
 
+    task_plan_only_effective = (not execute) or task_plan_only
+    if task == "carry":
+        carry_config = task_config or os.path.join(
+            dual_share, "config", "dual_carry.yaml"
+        )
+        actions.append(
+            Node(
+                executable=os.path.join(executable_dir, "dual_carry_demo.py"),
+                name="litearm_dual_carry_demo",
+                output="screen",
+                additional_env=env,
+                arguments=_carry_arguments(
+                    config=carry_config,
+                    scene_config=scene_config,
+                    scene=task_scene,
+                    output=task_output or CARRY_METRICS_DEFAULT,
+                    timeout=str(task_timeout),
+                    plan_only=task_plan_only_effective,
+                    ik_start=(carry_start_mode == "ik"),
+                ),
+            )
+        )
+
     if preflight:
         preflight_output = (
             resolve("preflight_output").strip()
@@ -420,7 +510,7 @@ def _launch_setup(context, *_args, **_kwargs):
             )
         )
 
-    if scene and scene.lower() not in ("none", "off", "false"):
+    if task == "none" and scene and scene.lower() not in ("none", "off", "false"):
         actions.append(
             Node(
                 executable=os.path.join(executable_dir, "dual_arm_scene.py"),
@@ -435,6 +525,15 @@ def _launch_setup(context, *_args, **_kwargs):
                     "--timeout",
                     "90.0",
                 ],
+            )
+        )
+    elif task != "none" and scene and scene.lower() not in ("none", "off", "false"):
+        actions.append(
+            LogInfo(
+                msg=(
+                    f"  ⚠ task:={task} 已启用，忽略通用 scene:={scene}；"
+                    f"任务场景由 task_scene:={task_scene} 控制"
+                )
             )
         )
 
@@ -464,6 +563,12 @@ def _launch_setup(context, *_args, **_kwargs):
         "started here (side:=left/right)" if start_control
         else "expected externally on /left and /right"
     )
+    task_note = (
+        f"carry (plan_only={task_plan_only_effective}, scene={task_scene}, "
+        f"start={carry_start_mode})"
+        if task == "carry"
+        else task
+    )
     actions.insert(
         0,
         LogInfo(
@@ -473,6 +578,7 @@ def _launch_setup(context, *_args, **_kwargs):
                 f"  mounts: {mounts}\n"
                 f"  calibration.measured: {calibration_measured}\n"
                 f"  control stacks: {control_note}\n"
+                f"  task: {task_note}\n"
                 f"  execute: {'ENABLED' if execute else 'disabled (plan only)'}\n"
                 f"  bridge: {'execution' if execute else 'state-only'}\n"
                 f"  preflight: {'on' if preflight else 'off'}\n"

@@ -5,8 +5,11 @@
 # * `frame` 必须与双臂模型根 link 一致，当前只支持 `world`。
 # * `xyz` 单位 m，`rpy` 单位 rad，遵循 URDF 的固定轴 RPY（Rz(yaw)·Ry(pitch)·Rx(roll)）。
 # * `left` / `right` 的 xyz 是各自 `base_link` 原点在 `world` 中的位置。
-# * 当前默认值是**台架参考值**，不是实测标定：两臂并排、基座相距 0.76 m，
-#   各自向前（+X）伸展。真机执行前必须测量并置 `calibration.measured: true`。
+# * 当前默认值是**台架参考值**，不是实测标定：两臂并排、基座相距 0.76 m、
+#   同向 yaw=+90°，各自向前（+X）伸展。真机执行前必须测量并置
+#   `calibration.measured: true`（本工位实测值见
+#   config/dual_arm_mounts_bench.yaml），或给 launch 传 `mounts_file:=`
+#   指向自己的站点文件。
 #
 # 末端工具
 # ========
@@ -18,8 +21,9 @@ frame: world
 calibration:
   measured: false
   note: >-
-    台架参考值：左右基座 y=±0.38 m，基座平面 z=0。真机必须按实际安装测量
-    xyz/rpy，并复核两臂共享工作空间内的干涉区域；未测量的值不能用于执行。
+    台架参考布置：左右基座 y=±0.38 m、同向 yaw=+90°，基座平面 z=0。这不是
+    测量结果；真机必须按实际安装测量 xyz/rpy，并复核两臂共享工作空间内的
+    干涉区域。本工位的实测值在 config/dual_arm_mounts_bench.yaml（measured: true）。
 
 left:
   xyz: [0.0, 0.38, 0.0]

@@ -28,7 +28,7 @@ def test_carry_config_is_well_formed():
     config = load_carry_config(str(CONFIG))
     assert config["frame"] == "world"
     assert config["hand_separation_m"] == pytest.approx(0.20)
-    assert config["distance_m"] == pytest.approx(0.08)
+    assert config["distance_m"] == pytest.approx(0.12)
     assert config["start_center"] == pytest.approx([0.0, 0.05, 0.50])
     assert config["motion"]["samples"] >= 2
     assert len(config["start_left_rad"]) == 7
@@ -42,9 +42,9 @@ def test_carry_poses_place_hands_symmetrically():
     poses = _carry_poses(config)
     assert poses["left_start"] == pytest.approx([0.1, 0.05, 0.50])
     assert poses["right_start"] == pytest.approx([-0.1, 0.05, 0.50])
-    assert poses["left_end"] == pytest.approx([0.18, 0.05, 0.50])
-    assert poses["right_end"] == pytest.approx([-0.02, 0.05, 0.50])
-    assert poses["end_center"] == pytest.approx([0.08, 0.05, 0.50])
+    assert poses["left_end"] == pytest.approx([0.22, 0.05, 0.50])
+    assert poses["right_end"] == pytest.approx([0.02, 0.05, 0.50])
+    assert poses["end_center"] == pytest.approx([0.12, 0.05, 0.50])
 
 
 def test_quaternion_error_is_zero_for_equal_and_pi_for_opposite():

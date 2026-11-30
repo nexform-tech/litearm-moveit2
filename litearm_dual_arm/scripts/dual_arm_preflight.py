@@ -136,22 +136,44 @@ class DualArmPreflight(Node):
         return self._state_counts[side] / window
 
     def _check_controllers(self, side: str, timeout: float) -> dict:
+        """Poll list_controllers until both controllers are active or time runs out.
+
+        The controller_manager service exists as soon as ros2_control_node is up,
+        but the spawners load and activate JSB/JTC asynchronously and the two
+        sides do not finish together. A one-shot query right after the service
+        appears reports a false "missing" for whichever side is slower, which is
+        exactly what happens when this node starts together with the control
+        stack in dual_arm_real.launch.py. Poll instead, like _check_action does.
+        """
         client = self._controller_clients[side]
         if not client.wait_for_service(timeout_sec=timeout):
             raise TimeoutError(
                 f"{side}: {self._namespaces[side]}/controller_manager/"
                 "list_controllers not available"
             )
-        response = _wait_future(
-            self,
-            client.call_async(ListControllers.Request()),
-            timeout,
-            f"{side} list_controllers",
-        )
-        states = {controller.name: controller.state for controller in response.controller}
-        return {
-            name: states.get(name, "missing") for name in EXPECTED_CONTROLLERS
-        }
+        deadline = time.monotonic() + timeout
+        states = {}
+        while True:
+            remaining = max(0.1, deadline - time.monotonic())
+            response = _wait_future(
+                self,
+                client.call_async(ListControllers.Request()),
+                remaining,
+                f"{side} list_controllers",
+            )
+            states = {
+                controller.name: controller.state
+                for controller in response.controller
+            }
+            result = {
+                name: states.get(name, "missing")
+                for name in EXPECTED_CONTROLLERS
+            }
+            if all(state == "active" for state in result.values()):
+                return result
+            if time.monotonic() >= deadline:
+                return result
+            rclpy.spin_once(self, timeout_sec=0.1)
 
     def _check_action(self, side: str, timeout: float) -> bool:
         client = self._action_clients[side]
