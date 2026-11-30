@@ -31,7 +31,8 @@
 # 里堆成台阶状幽灵。cloud_envelope_filter 在点云进入本话题前，用
 # /camera/depth/camera_info 把每个点投回像素平面，按 2D 邻域深度跨度把
 # 它们削掉（flying_pixel_filter，默认开，阈值 0.03 m，半径 1 px）。
-# 如果相机内参话题改名，用 launch 参数 cloud_camera_info_topic 同步修改。
+# 如果相机内参话题改名，同步修改 litearm_real_avoidance.launch.py 里
+# cloud_envelope_filter 节点的 camera_info_topic 参数。
 #
 # 参数取值
 # ========

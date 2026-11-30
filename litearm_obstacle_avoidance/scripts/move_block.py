@@ -9,13 +9,13 @@ PoseStamped 到 /movable_block/target_pose，然后退出；物块移动后 D435
 示例（另开终端，export 同样的 ROS_DOMAIN_ID / ROS_LOCALHOST_ONLY）
 ====================================================================
   # 摆到工作台上方（world 与 base_link 重合）
-  ros2 run litearm_d435i_perception move_block.py 0.25 0.10 0.20
+  ros2 run litearm_obstacle_avoidance move_block.py 0.25 0.10 0.20
 
   # 再绕 Z 轴转 45 度
-  ros2 run litearm_d435i_perception move_block.py 0.25 0.10 0.20 --yaw 0.785
+  ros2 run litearm_obstacle_avoidance move_block.py 0.25 0.10 0.20 --yaw 0.785
 
   # 回初始停车位
-  ros2 run litearm_d435i_perception move_block.py --reset
+  ros2 run litearm_obstacle_avoidance move_block.py --reset
 
 退出码 0 = 目标已发出（或 reset 成功）。
 """

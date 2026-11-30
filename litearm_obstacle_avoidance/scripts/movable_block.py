@@ -27,8 +27,8 @@
        回 initial_pose。
 
 命令行示例（另开终端，export 同样的 ROS_DOMAIN_ID / ROS_LOCALHOST_ONLY）：
-  ros2 run litearm_d435i_perception move_block.py 0.25 0.10 0.20
-  ros2 run litearm_d435i_perception move_block.py --reset
+  ros2 run litearm_obstacle_avoidance move_block.py 0.25 0.10 0.20
+  ros2 run litearm_obstacle_avoidance move_block.py --reset
 """
 
 import math
