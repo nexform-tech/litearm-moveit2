@@ -34,13 +34,13 @@ cleanup() {
 trap cleanup EXIT
 
 echo "启动仿真栈（日志: ${LOG_FILE}）..."
-setsid ros2 launch litearm_d435i_perception d435i_avoidance.launch.py \
+setsid ros2 launch litearm_obstacle_avoidance d435i_avoidance.launch.py \
   gui:=false use_rviz:=false start_dynamic_obstacle:=false \
   > "${LOG_FILE}" 2>&1 &
 LAUNCH_PID=$!
 
 echo "运行探针（最坏约 4 分钟）..."
-ros2 run litearm_d435i_perception d435i_probe.py --timeout 120
+ros2 run litearm_obstacle_avoidance d435i_probe.py --timeout 120
 RC=$?
 
 if [[ ${RC} -ne 0 ]]; then

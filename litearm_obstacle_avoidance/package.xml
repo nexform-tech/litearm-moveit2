@@ -4,20 +4,37 @@
   <name>litearm_obstacle_avoidance</name>
   <version>0.1.0</version>
   <description>
-    litearm 七轴臂的避障配置：机械臂 + LiteGrip 夹爪的组合描述与 SRDF。
-    夹爪作为末端工具参与碰撞检查；规划组与既有 litearm_moveit_config 一致。
+    litearm 七轴臂的避障功能包：机械臂 + LiteGrip 夹爪的组合描述与 SRDF，
+    假硬件干跑栈、Gazebo Classic 物理仿真、静态场景、执行监督与验收探针；
+    同时包含 Intel RealSense D435i 感知（Gazebo 固定外置 / 腕装多视角扫描）
+    和真机眼在手外 D435i 避障栈（手眼标定 TF、3cm 包络 / 飞点过滤、
+    supervisor 剩余轨迹复检与停-重规划）。规划参数复用 litearm_moveit_config。
   </description>
   <maintainer email="TODO@email.com">TODO</maintainer>
   <license>BSD-3-Clause</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>eigen3_cmake_module</buildtool_depend>
 
-  <!-- 组合模型引用三个描述/控制包，规划参数复用 litearm_moveit_config -->
+  <!-- cloud_envelope_filter：MoveIt 碰撞模型 + ShapeMask 的 C++ 包络/飞点过滤 -->
+  <depend>rclcpp</depend>
+  <depend>tf2</depend>
+  <depend>tf2_ros</depend>
+  <depend>visualization_msgs</depend>
+  <depend>interactive_markers</depend>
+  <depend>moveit_core</depend>
+  <depend>moveit_ros_planning</depend>
+  <depend>moveit_ros_perception</depend>
+  <depend>eigen</depend>
+  <depend>sensor_msgs</depend>
+
+  <!-- 组合模型 / 规划参数复用描述、控制与 MoveIt 配置包 -->
   <exec_depend>litearm_moveit_config</exec_depend>
   <exec_depend>litearm_ros2_control</exec_depend>
   <exec_depend>litearm_description</exec_depend>
   <exec_depend>litegrip_description</exec_depend>
 
+  <!-- MoveIt 2 -->
   <exec_depend>moveit_configs_utils</exec_depend>
   <exec_depend>moveit_ros_move_group</exec_depend>
   <exec_depend>moveit_ros_visualization</exec_depend>
@@ -29,24 +46,35 @@
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
 
-  <!-- 静态环境与合成点云夹具 -->
+  <!-- Gazebo Classic：世界、ros2_control、深度相机插件、运行时改障碍位姿 -->
+  <exec_depend>gazebo_ros</exec_depend>
+  <exec_depend>gazebo_ros2_control</exec_depend>
+  <exec_depend>gazebo_plugins</exec_depend>
+  <exec_depend>gazebo_msgs</exec_depend>
+
+  <!-- 真机 D435i 驱动 -->
+  <exec_depend>realsense2_camera</exec_depend>
+
+  <!-- 控制 / 规划 / 感知接口 -->
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>joint_state_broadcaster</exec_depend>
+  <exec_depend>joint_trajectory_controller</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>rcl_interfaces</exec_depend>
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>moveit_msgs</exec_depend>
+  <exec_depend>octomap_msgs</exec_depend>
   <exec_depend>control_msgs</exec_depend>
   <exec_depend>trajectory_msgs</exec_depend>
   <exec_depend>controller_manager_msgs</exec_depend>
   <exec_depend>builtin_interfaces</exec_depend>
-  <exec_depend>gazebo_msgs</exec_depend>
-  <exec_depend>gazebo_ros</exec_depend>
-  <exec_depend>gazebo_ros2_control</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
-  <exec_depend>shape_msgs</exec_depend>
-  <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>sensor_msgs_py</exec_depend>
+  <exec_depend>shape_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
   <exec_depend>std_srvs</exec_depend>
+  <exec_depend>tf2_ros_py</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
 

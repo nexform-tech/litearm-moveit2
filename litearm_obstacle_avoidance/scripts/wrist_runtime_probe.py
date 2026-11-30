@@ -7,7 +7,7 @@
 先启动腕装扫描（无显示即可），再在另一个终端运行本探针：
 
     export ROS_DOMAIN_ID=42 ROS_LOCALHOST_ONLY=1
-    ros2 run litearm_d435i_perception wrist_runtime_probe.py
+    ros2 run litearm_obstacle_avoidance wrist_runtime_probe.py
 
 流程
 ====

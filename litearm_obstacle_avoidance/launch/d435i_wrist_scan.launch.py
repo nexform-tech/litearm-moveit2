@@ -20,14 +20,14 @@ PointCloudOctomapUpdater 的 ShapeMask 也把相机当机器人自身的一部�
   5. 覆盖率达到目标或视角跑完 -> 回 ready。
 
     # 有显示
-    ros2 launch litearm_d435i_perception d435i_wrist_scan.launch.py
+    ros2 launch litearm_obstacle_avoidance d435i_wrist_scan.launch.py
 
     # 无显示（验收）
-    ros2 launch litearm_d435i_perception d435i_wrist_scan.launch.py \
+    ros2 launch litearm_obstacle_avoidance d435i_wrist_scan.launch.py \
         gui:=false use_rviz:=false
 
     # 只验证视角可达性，不动机械臂
-    ros2 launch litearm_d435i_perception d435i_wrist_scan.launch.py \
+    ros2 launch litearm_obstacle_avoidance d435i_wrist_scan.launch.py \
         gui:=false use_rviz:=false scan_dry_run:=true
 
 手动触发 / 取消（auto_start:=false 时用）：
@@ -101,7 +101,7 @@ def _isolation_env(domain_id, localhost_only):
 
 def _resolve_package_uris(urdf_text):
     for package in ("litearm_description", "litegrip_description",
-                    "litearm_obstacle_avoidance", "litearm_d435i_perception"):
+                    "litearm_obstacle_avoidance"):
         try:
             share = get_package_share_directory(package)
         except Exception:  # noqa: BLE001
@@ -473,8 +473,8 @@ def _launch_setup(context, *_args, **_kwargs):
     localhost_only = resolve("ros_localhost_only")
     env = _isolation_env(domain_id, localhost_only)
 
-    share = get_package_share_directory("litearm_d435i_perception")
-    old_share = get_package_share_directory("litearm_obstacle_avoidance")
+    share = get_package_share_directory("litearm_obstacle_avoidance")
+    old_share = share
 
     world = resolve("world").strip() or os.path.join(
         share, "worlds", "d435i_workcell.world")
@@ -632,14 +632,14 @@ def _launch_setup(context, *_args, **_kwargs):
                      "use_sim_time": True}],
     )
     gazebo_description_node = Node(
-        package="litearm_d435i_perception",
+        package="litearm_obstacle_avoidance",
         executable="gazebo_robot_description.py",
         output="screen",
         additional_env=env,
         parameters=[{"robot_description": robot_description}],
     )
     spawn_robot = Node(
-        package="litearm_d435i_perception",
+        package="litearm_obstacle_avoidance",
         executable="spawn_model.py",
         output="screen",
         additional_env=env,
@@ -654,7 +654,7 @@ def _launch_setup(context, *_args, **_kwargs):
 
     if start_movable:
         block_spawn = Node(
-            package="litearm_d435i_perception",
+            package="litearm_obstacle_avoidance",
             executable="spawn_model.py",
             output="screen",
             additional_env=env,
@@ -669,7 +669,7 @@ def _launch_setup(context, *_args, **_kwargs):
             }],
         )
         block_node = Node(
-            package="litearm_d435i_perception",
+            package="litearm_obstacle_avoidance",
             executable="movable_block.py",
             output="screen",
             additional_env=env,
@@ -686,7 +686,7 @@ def _launch_setup(context, *_args, **_kwargs):
 
     if start_dynamic:
         obstacle_spawn = Node(
-            package="litearm_d435i_perception",
+            package="litearm_obstacle_avoidance",
             executable="spawn_model.py",
             output="screen",
             additional_env=env,
@@ -698,7 +698,7 @@ def _launch_setup(context, *_args, **_kwargs):
             }],
         )
         dynamic_node = Node(
-            package="litearm_d435i_perception",
+            package="litearm_obstacle_avoidance",
             executable="dynamic_obstacle.py",
             output="screen",
             additional_env=env,
@@ -718,7 +718,7 @@ def _launch_setup(context, *_args, **_kwargs):
     # 固定外置 D435i：独立命名空间，和腕装相机一起喂同一张 Octomap。
     # 先于机器人插入，避免 gazebo_ros2_control 初始化期间 spawn 请求排队。
     fixed_camera_spawn = Node(
-        package="litearm_d435i_perception",
+        package="litearm_obstacle_avoidance",
         executable="spawn_model.py",
         output="screen",
         additional_env=env,
@@ -730,7 +730,7 @@ def _launch_setup(context, *_args, **_kwargs):
         }],
     )
     fixed_camera_tf = Node(
-        package="litearm_d435i_perception",
+        package="litearm_obstacle_avoidance",
         executable="camera_tf.py",
         name="fixed_camera_tf",
         output="screen",
@@ -767,7 +767,7 @@ def _launch_setup(context, *_args, **_kwargs):
 
     if start_supervisor:
         actions.append(Node(
-            package="litearm_d435i_perception",
+            package="litearm_obstacle_avoidance",
             executable="d435i_supervisor.py",
             output="screen",
             additional_env=env,
@@ -829,7 +829,7 @@ def _launch_setup(context, *_args, **_kwargs):
         "startup_timeout": float(resolve("scan_startup_timeout")),
     }
     actions.append(Node(
-        package="litearm_d435i_perception",
+        package="litearm_obstacle_avoidance",
         executable="wrist_scan.py",
         output="screen",
         additional_env=env,
@@ -896,7 +896,7 @@ def _launch_setup(context, *_args, **_kwargs):
 
 
 def generate_launch_description():
-    share = get_package_share_directory("litearm_d435i_perception")
+    share = get_package_share_directory("litearm_obstacle_avoidance")
     return LaunchDescription(
         _declare_arguments(share)
         + [OpaqueFunction(function=_launch_setup)])

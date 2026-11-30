@@ -25,7 +25,7 @@
   通过 TF ee_link -> camera_depth_optical_frame 反解出 ee_link 目标位姿，
   再交给 /compute_ik。安装位姿只在 wrist_camera.xacro 里维护一份。
 * 点云话题复用 /camera/depth/color/points_filtered（移动前已做机器人自
-  滤波），sensors_3d.yaml 不需要改。
+  滤波），config/sensors_3d_wrist.yaml 不需要改。
 * 停稳才统计覆盖率；运动中的点云会被跳过，避免拖影污染统计。
 
 服务 / 话题
