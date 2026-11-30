@@ -413,7 +413,11 @@ ros2 launch litearm_dual_arm dual_arm_real.launch.py
 `execute:=false` is the default: the bridge merges states only and
 `move_group` cannot execute. `preflight:=true` starts a read-only check of both
 controller managers, JSB/JTC, state rate, actions (when executing), and TF; the
-JSON lands in `/tmp/litearm_dual_arm_preflight.json`.
+JSON lands in `/tmp/litearm_dual_arm_preflight.json`. The check starts
+`preflight_delay:=5.0` seconds after the control stacks come up (measured from
+the right stack when `start_control:=true`) and is retried `preflight_retries`
+times (default 1, `preflight_retry_delay:=3.0`) when it exits non-zero, keeping
+it clear of the spawner's `list_controllers` burst.
 
 Then run a plan-only probe:
 
@@ -433,7 +437,9 @@ ros2 launch litearm_dual_arm dual_arm_real.launch.py \
 
 With `start_control:=true` both ports are mandatory. The launch passes
 `start_robot_state_publisher:=false` to both sides; the dual-arm model publishes
-TF once.
+TF once. The right stack starts `control_stagger:=3.0` seconds after the left
+one so both stacks do not discover and call services at the same instant; pass
+`control_stagger:=0.0` to start them together.
 
 ### 8.3 Gated execution
 
@@ -459,6 +465,47 @@ ros2 launch litearm_dual_arm dual_arm_real.launch.py \
 Start with one arm, a small motion, and low speed; then move to both arms. The
 real launch does not replace the physical emergency stop; the bridge's
 `/litearm_dual_arm/stop` is a fail-closed software request.
+
+The real launch also starts the measured-state **minimum-distance guard**
+`dual_arm_separation_guard.py`. It reads `/left/joint_states`,
+`/right/joint_states`, and `/robot_description`, computes the minimum distance
+between the two arms' collision meshes from the measured joint angles, and after
+`separation_guard_confirm` consecutive samples below
+`separation_guard_min_distance` (default 0.03 m) calls
+`/litearm_dual_arm/stop` so the bridge cancels both upstream trajectories. With
+`execute:=false` it only logs; `separation_guard:=false` disables it. It is a
+soft stop, not an emergency stop, and it cannot stop trajectories sent directly
+to the JTCs, bypassing the bridge.
+
+The bridge also runs a **reference-trajectory precheck** before forwarding
+(`separation_precheck:=true`, on by default): it aligns the two 7-joint
+trajectories in time, samples at most `separation_precheck_samples` (default 80)
+points, and measures the minimum cross-arm distance with the same dual-arm URDF
+collision meshes. A trajectory below `separation_precheck_min_distance` (default
+0.03 m, independent of the runtime guard's `separation_guard_min_distance`) is
+rejected as a whole, so the arms never start moving toward contact. It applies
+only with `execute:=true`; `robot_padding_m` is not involved.
+
+Tuning note: `robot_padding_m` only pads the robot against world scene objects.
+Arm-vs-arm contact is a self-collision check in MoveIt, which uses the
+**unpadded** collision environment, so padding does not keep the two arms apart
+(the parameter must also be set as
+`robot_description_planning.default_robot_padding`; the old
+`planning.default_robot_padding` is ignored). The only runtime inter-arm
+backstop is `separation_guard_min_distance`: set it to the minimum measured gap
+you want to keep (for example 0.05~0.10 m); a lower threshold allows closer
+operation and leaves less room for tracking error. The bridge stop latches, so
+restart the bridge afterwards. Lowering `bridge_max_joint_velocity` to about
+0.15 also reduces tracking error and the two JTCs' mismatch. Parameter
+definitions and effect comments live in `_declare_arguments()` in
+`launch/dual_arm_real.launch.py`.
+
+The precheck threshold and the runtime guard threshold are independent. In
+general keep the precheck at or above the guard (for example precheck 0.04,
+guard 0.03) so risky trajectories are stopped before dispatch. You can also
+loosen the precheck (for example `separation_precheck_min_distance:=0.02`) to let
+a close trajectory start and rely on the guard to stop it mid-motion at 3 cm;
+that produces a move-then-stop, so use it for debugging only.
 
 The real scene defaults to `scene:=none`. `dual_static` is a bench reference;
 pass it only after confirming it matches the real workcell.

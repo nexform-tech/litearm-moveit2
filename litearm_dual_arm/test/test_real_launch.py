@@ -56,7 +56,22 @@ def test_real_launch_declares_safety_and_control_arguments():
         "start_control",
         "left_port",
         "right_port",
+        "control_stagger",
+        "separation_guard",
+        "separation_guard_min_distance",
+        "separation_guard_sampling_margin",
+        "separation_guard_period",
+        "separation_guard_confirm",
+        "separation_guard_max_state_age",
+        "separation_guard_stop",
+        "separation_precheck",
+        "separation_precheck_samples",
+        "separation_precheck_min_distance",
+        "separation_precheck_sampling_margin",
         "preflight",
+        "preflight_delay",
+        "preflight_retries",
+        "preflight_retry_delay",
         "bridge_start_tolerance",
         "bridge_max_joint_velocity",
         "mounts_file",
@@ -126,3 +141,59 @@ def test_real_launch_can_run_carry_task():
     assert 'if task == "none" and scene' in text
     # 只规划入口不能建 action server；真机默认 execute:=false。
     assert "task_plan_only_effective = (not execute) or task_plan_only" in text
+
+
+def test_non_negative_argument_helpers():
+    module = _launch_module()
+    values = {"zero": "0", "delay": "2.5", "retries": "2"}
+
+    def resolve(name):
+        return values[name]
+
+    assert module._non_negative_float(resolve, "zero") == 0.0
+    assert module._non_negative_float(resolve, "delay") == 2.5
+    assert module._non_negative_int(resolve, "retries") == 2
+    with pytest.raises(RuntimeError, match="non-negative"):
+        module._non_negative_float(lambda name: "-0.1", "delay")
+    with pytest.raises(RuntimeError, match="integer"):
+        module._non_negative_int(lambda name: "1.5", "retries")
+    with pytest.raises(RuntimeError, match="non-negative"):
+        module._non_negative_int(lambda name: "-1", "retries")
+
+
+def test_real_launch_wires_separation_guard():
+    text = LAUNCH.read_text(encoding="utf-8")
+    assert '"separation_guard", default_value="true"' in text
+    assert "dual_arm_separation_guard.py" in text
+    assert '"/litearm_dual_arm/stop"' in text
+    assert '"/litearm_dual_arm/separation"' in text
+    assert '"--stop-on-violation" if guard_stop else "--no-stop-on-violation"' in text
+    # 只规划模式（bridge 是 state-only，没有 stop 服务）不触发 stop。
+    assert "guard_stop = separation_guard_stop and execute" in text
+
+
+def test_real_launch_wires_bridge_separation_precheck():
+    text = LAUNCH.read_text(encoding="utf-8")
+    assert '"separation_precheck", default_value="true"' in text
+    assert '"separation_precheck_samples", default_value="80"' in text
+    assert '"separation_precheck_min_distance", default_value="0.03"' in text
+    assert '"separation_precheck_sampling_margin", default_value="0.01"' in text
+    # 预检和运行期守护使用各自独立的阈值。
+    assert '"--min-separation", str(separation_precheck_min_distance)' in text
+    assert '"--separation-margin", str(separation_precheck_sampling_margin)' in text
+    assert '"--min-distance", str(separation_guard_min_distance)' in text
+    assert '"--sampling-margin", str(separation_guard_sampling_margin)' in text
+    assert "if separation_precheck and execute:" in text
+
+
+def test_real_launch_staggers_control_stacks_and_delays_preflight():
+    text = LAUNCH.read_text(encoding="utf-8")
+    # 两侧控制栈错峰：第二套 side 栈（右臂）被 TimerAction 推迟。
+    assert '"control_stagger", default_value="3.0"' in text
+    assert "TimerAction(period=control_stagger" in text
+    # 预检延迟到 spawner 高峰之后，失败按次数重试。
+    assert '"preflight_delay", default_value=' in text
+    assert '"preflight_retries", default_value=' in text
+    assert '"preflight_retry_delay", default_value=' in text
+    assert "OnProcessExit(target_action=node, on_exit=_on_exit)" in text
+    assert "retries_left[\"count\"] -= 1" in text

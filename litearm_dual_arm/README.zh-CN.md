@@ -380,7 +380,10 @@ ros2 launch litearm_dual_arm dual_arm_real.launch.py
 默认 `execute:=false`：bridge 只做状态合并，`move_group` 不允许执行。
 `preflight:=true` 会启动只读预检，检查两套 controller_manager、JSB/JTC、
 状态频率、action（`execute:=true` 时）和 TF；结果写到
-`/tmp/litearm_dual_arm_preflight.json`。
+`/tmp/litearm_dual_arm_preflight.json`。预检默认等控制栈起来后
+`preflight_delay:=5.0` 秒才开始（`start_control:=true` 时从右臂栈启动后计时），
+非零退出会按 `preflight_retries`（默认 1 次，间隔 `preflight_retry_delay:=3.0`）
+重试，避开 spawner 启动时集中调用 `list_controllers` 的窗口。
 
 然后用探针做只规划验收：
 
@@ -400,6 +403,8 @@ ros2 launch litearm_dual_arm dual_arm_real.launch.py \
 
 `start_control:=true` 时两个端口必须显式给出；本 launch 会把
 `start_robot_state_publisher:=false` 传给两侧，TF 由双臂模型统一发布。
+右臂控制栈默认比左臂晚 `control_stagger:=3.0` 秒启动，避免两套栈同时发现、
+同时调用服务；需要同时启动时传 `control_stagger:=0.0`。
 
 ### 8.3 门控执行
 
@@ -424,6 +429,37 @@ ros2 launch litearm_dual_arm dual_arm_real.launch.py \
 
 首轮只做单臂、小幅度、低速运动；确认后再做双臂。`dual_arm_real.launch.py`
 不替代物理急停，bridge 的 `/litearm_dual_arm/stop` 只是 fail-closed 软件停止。
+
+真机默认还会启动**实测状态的最小距离守护** `dual_arm_separation_guard.py`：
+它读 `/left/joint_states`、`/right/joint_states` 和 `/robot_description`，
+按双臂 URDF 的碰撞网格计算两臂最小距离；连续 `separation_guard_confirm`
+次低于 `separation_guard_min_distance`（默认 0.03 m）就调用
+`/litearm_dual_arm/stop`，由 bridge 取消两条上游轨迹。`execute:=false` 时
+只记录不停止，`separation_guard:=false` 可整体关闭。它是软停，不能替代
+物理急停；绕过 bridge 直接发给 JTC 的动作不在停止范围内。
+
+执行桥还会在下发前做**参考轨迹预检**（`separation_precheck:=true`，默认开）：
+把左右两段 7 关节轨迹按时间对齐，最多采样 `separation_precheck_samples`
+（默认 80）个点，用同一套双臂 URDF 碰撞网格计算最小距离；低于
+`separation_precheck_min_distance`（默认 0.03 m，独立于运行期守护的
+`separation_guard_min_distance`）就整条拒绝，不会“先动再停”。它只在
+`execute:=true` 时启用，`robot_padding_m` 不参与这项检查。
+
+调参注意：`robot_padding_m` 只作用于机器人 vs world 场景物体；两臂互碰在
+MoveIt 里属于 self-collision，用的是 unpadded collision env，padding 不会
+让两臂保持距离（参数要写成 `robot_description_planning.default_robot_padding`
+才会被读取，旧的 `planning.default_robot_padding` 无效）。因此两臂间距的
+运行期兜底只有 `separation_guard_min_distance`：把它设成希望保留的最小实测
+间距（例如 0.05~0.10 m），阈值越低越贴近，留给跟踪误差的余量越小。触发后
+bridge stop 是锁存的，需要重启 bridge 才能继续。配合把
+`bridge_max_joint_velocity` 降到 0.15 左右，可以减小跟踪误差和两套 JTC 的
+不同步。参数定义和修改效果注释都在 `launch/dual_arm_real.launch.py` 的
+`_declare_arguments()` 里。
+
+预检阈值和守护阈值相互独立。一般让预检 ≥ 守护（例如预检 0.04、守护 0.03），
+在轨迹下发前就拦掉；也可以把预检放宽（例如
+`separation_precheck_min_distance:=0.02`），让近距离轨迹先执行、由守护在实测
+距离低于 3 cm 时中途停车——后者会出现“动了再停”，只建议调试时用。
 
 真机场景默认 `scene:=none`。`dual_static` 是台架参考场景，只有确认与实际
 工位一致时才传 `scene:=dual_static`。

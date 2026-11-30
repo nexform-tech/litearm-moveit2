@@ -15,6 +15,7 @@ install(PROGRAMS
   scripts/dual_arm_scene.py
   scripts/dual_arm_probe.py
   scripts/dual_arm_preflight.py
+  scripts/dual_arm_separation_guard.py
   scripts/dual_arm_task_client.py
   scripts/dual_carry_demo.py
   scripts/dual_alternating_demo.py
@@ -55,6 +56,12 @@ if(BUILD_TESTING)
     PYTHON_EXECUTABLE ${LITEARM_PYTEST_PYTHON}
     ENV PYTEST_DISABLE_PLUGIN_AUTOLOAD=1)
   ament_add_pytest_test(test_real_launch test/test_real_launch.py
+    PYTHON_EXECUTABLE ${LITEARM_PYTEST_PYTHON}
+    ENV PYTEST_DISABLE_PLUGIN_AUTOLOAD=1)
+  ament_add_pytest_test(test_separation_guard test/test_separation_guard.py
+    PYTHON_EXECUTABLE ${LITEARM_PYTEST_PYTHON}
+    ENV PYTEST_DISABLE_PLUGIN_AUTOLOAD=1)
+  ament_add_pytest_test(test_bridge_separation test/test_bridge_separation.py
     PYTHON_EXECUTABLE ${LITEARM_PYTEST_PYTHON}
     ENV PYTEST_DISABLE_PLUGIN_AUTOLOAD=1)
   ament_add_pytest_test(test_carry test/test_carry.py
