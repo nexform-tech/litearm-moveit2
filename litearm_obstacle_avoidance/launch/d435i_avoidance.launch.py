@@ -6,26 +6,26 @@
 ======
     Gazebo Classic (gzserver [+gzclient])
       + robot_state_publisher（臂 + LiteGrip 组合模型）
-      + spawn_robot (旧包) / spawn_model (本包)
+      + spawn_robot / spawn_model（本包）
       + D435i 相机模型（depth + color 两个传感器，libgazebo_ros_camera.so）
       + static TF: base_link -> camera_link -> *_optical_frame
       + gazebo_ros2_control -> controller_manager -> JSB + JTC
-      + move_group（本包 sensors_3d.yaml：点云 -> Octomap）
+      + move_group（本包 config/sensors_3d_gazebo.yaml：点云 -> Octomap）
       + movable_block（默认开启：可随时改位的静态物块）
       + dynamic_obstacle（可选：Gazebo 里自动往复的静态方块）
       + d435i_supervisor（规划/执行/剩余轨迹复检/重规划）
-      + 可选 scene_builder（旧包 scene.yaml）与 RViz
+      + 可选 scene_builder（config/scene.yaml）与 RViz
 
     # 有显示：Gazebo GUI + RViz
-    ros2 launch litearm_d435i_perception d435i_avoidance.launch.py
+    ros2 launch litearm_obstacle_avoidance d435i_avoidance.launch.py
 
     # 无显示：只跑 gzserver（验收脚本用）
-    ros2 launch litearm_d435i_perception d435i_avoidance.launch.py \
+    ros2 launch litearm_obstacle_avoidance d435i_avoidance.launch.py \
         gui:=false use_rviz:=false
 
     # 物块就位后，另开终端（同一 ROS_DOMAIN_ID / ROS_LOCALHOST_ONLY）改位置：
-    ros2 run litearm_d435i_perception move_block.py 0.25 0.10 0.20
-    ros2 run litearm_d435i_perception move_block.py --reset
+    ros2 run litearm_obstacle_avoidance move_block.py 0.25 0.10 0.20
+    ros2 run litearm_obstacle_avoidance move_block.py --reset
     物块移动后 D435i 在新位置渲染它，/camera/depth/color/points 与
     Octomap 实时更新。
 
@@ -37,7 +37,7 @@ libgazebo_ros_camera.so 在这个包里；没装时 Gazebo 会报 plugin not fou
 
 隔离
 ====
-和旧包一致：默认 ROS_DOMAIN_ID=42、ROS_LOCALHOST_ONLY=1。别的终端要
+和本包其他 launch 一致：默认 ROS_DOMAIN_ID=42、ROS_LOCALHOST_ONLY=1。别的终端要
 export 同样的值才能看到这套图。
 """
 
@@ -101,7 +101,7 @@ def _resolve_package_uris(urdf_text):
     都“插入了”但插件和 /clock 迟迟不出现。
     """
     for package in ("litearm_description", "litegrip_description",
-                    "litearm_obstacle_avoidance", "litearm_d435i_perception"):
+                    "litearm_obstacle_avoidance"):
         try:
             share = get_package_share_directory(package)
         except Exception:  # noqa: BLE001 - 缺包时保留原 URI，让报错更直接
@@ -300,7 +300,7 @@ def _declare_arguments(share, old_share):
             description="Gazebo world；默认使用带 gazebo_ros_state 的工位"),
         DeclareLaunchArgument(
             "scene_file", default_value="",
-            description="可选：旧包 scene.yaml 静态碰撞对象；空 = 只用相机 "
+            description="可选：config/scene.yaml 静态碰撞对象；空 = 只用相机 "
                         "Octomap 建环境"),
         DeclareLaunchArgument(
             "camera_mount_file",
@@ -368,8 +368,8 @@ def _launch_setup(context, *_args, **_kwargs):
     localhost_only = resolve("ros_localhost_only")
     env = _isolation_env(domain_id, localhost_only)
 
-    share = get_package_share_directory("litearm_d435i_perception")
-    old_share = get_package_share_directory("litearm_obstacle_avoidance")
+    share = get_package_share_directory("litearm_obstacle_avoidance")
+    old_share = share
     litearm_share = get_package_share_directory("litearm_moveit_config")
 
     world = resolve("world").strip() or os.path.join(
@@ -419,7 +419,7 @@ def _launch_setup(context, *_args, **_kwargs):
                                    "litearm_litegrip.srdf"))
         .planning_pipelines(pipelines=["ompl"])
         .sensors_3d(file_path=os.path.join(share, "config",
-                                           "sensors_3d.yaml"))
+                                           "sensors_3d_gazebo.yaml"))
     )
     moveit_config = builder.to_moveit_configs()
 
@@ -505,16 +505,16 @@ def _launch_setup(context, *_args, **_kwargs):
                      "use_sim_time": True}],
     )
     gazebo_description_node = Node(
-        package="litearm_d435i_perception",
+        package="litearm_obstacle_avoidance",
         executable="gazebo_robot_description.py",
         output="screen",
         additional_env=env,
         parameters=[{"robot_description": robot_description}],
     )
-    # 不用旧包的 spawn_robot.py：它读 /robot_description，而 Gazebo 侧需要
+    # 不用 spawn_robot.py：它读 /robot_description，而 Gazebo 侧需要
     # 的是重命名后的 URDF；直接用 spawn_model.py 从临时文件插入。
     spawn_robot = Node(
-        package="litearm_d435i_perception",
+        package="litearm_obstacle_avoidance",
         executable="spawn_model.py",
         output="screen",
         additional_env=env,
@@ -528,7 +528,7 @@ def _launch_setup(context, *_args, **_kwargs):
     trajectory = _spawner("joint_trajectory_controller", env)
 
     camera_spawn = Node(
-        package="litearm_d435i_perception",
+        package="litearm_obstacle_avoidance",
         executable="spawn_model.py",
         output="screen",
         additional_env=env,
@@ -539,7 +539,7 @@ def _launch_setup(context, *_args, **_kwargs):
         }],
     )
     camera_tf = Node(
-        package="litearm_d435i_perception",
+        package="litearm_obstacle_avoidance",
         executable="camera_tf.py",
         output="screen",
         additional_env=env,
@@ -556,7 +556,7 @@ def _launch_setup(context, *_args, **_kwargs):
     # 所以即使 Gazebo 稍慢也不会丢掉初始位姿。
     if start_movable:
         block_spawn = Node(
-            package="litearm_d435i_perception",
+            package="litearm_obstacle_avoidance",
             executable="spawn_model.py",
             output="screen",
             additional_env=env,
@@ -571,7 +571,7 @@ def _launch_setup(context, *_args, **_kwargs):
             }],
         )
         block_node = Node(
-            package="litearm_d435i_perception",
+            package="litearm_obstacle_avoidance",
             executable="movable_block.py",
             output="screen",
             additional_env=env,
@@ -588,7 +588,7 @@ def _launch_setup(context, *_args, **_kwargs):
 
     if start_dynamic:
         obstacle_spawn = Node(
-            package="litearm_d435i_perception",
+            package="litearm_obstacle_avoidance",
             executable="spawn_model.py",
             output="screen",
             additional_env=env,
@@ -600,7 +600,7 @@ def _launch_setup(context, *_args, **_kwargs):
             }],
         )
         dynamic_node = Node(
-            package="litearm_d435i_perception",
+            package="litearm_obstacle_avoidance",
             executable="dynamic_obstacle.py",
             output="screen",
             additional_env=env,
@@ -646,7 +646,7 @@ def _launch_setup(context, *_args, **_kwargs):
 
     if start_supervisor:
         actions.append(Node(
-            package="litearm_d435i_perception",
+            package="litearm_obstacle_avoidance",
             executable="d435i_supervisor.py",
             output="screen",
             additional_env=env,
@@ -699,16 +699,16 @@ def _launch_setup(context, *_args, **_kwargs):
         f"  ⚠ 终端里用 ros2 命令前先执行: export ROS_DOMAIN_ID={domain_id}; "
         f"export ROS_LOCALHOST_ONLY="
         f"{'1' if _parse_bool(localhost_only, True) else '0'}\n"
-        "  移动物块: ros2 run litearm_d435i_perception move_block.py "
+        "  移动物块: ros2 run litearm_obstacle_avoidance move_block.py "
         "0.25 0.10 0.20\n"
-        "  验收: ros2 run litearm_d435i_perception d435i_probe.py\n"
+        "  验收: ros2 run litearm_obstacle_avoidance d435i_probe.py\n"
         "────────────────────────────────────────")))
     return actions
 
 
 def generate_launch_description():
-    share = get_package_share_directory("litearm_d435i_perception")
-    old_share = get_package_share_directory("litearm_obstacle_avoidance")
+    share = get_package_share_directory("litearm_obstacle_avoidance")
+    old_share = share
     return LaunchDescription(
         _declare_arguments(share, old_share)
         + [OpaqueFunction(function=_launch_setup)])

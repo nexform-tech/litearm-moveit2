@@ -4,22 +4,22 @@
 
 不传 --pose / --joints 时只打印当前状态，适合快速确认机械臂在哪：
 
-    ros2 run litearm_moveit_config goal_tool.py
-    ros2 run litearm_moveit_config goal_tool.py --watch
+    ros2 run litearm_obstacle_avoidance goal_tool.py
+    ros2 run litearm_obstacle_avoidance goal_tool.py --watch
 
 发位姿目标（坐标在 base_link，姿态用 ZYX 固定轴 roll/pitch/yaw，单位 rad）：
 
-    ros2 run litearm_moveit_config goal_tool.py \
+    ros2 run litearm_obstacle_avoidance goal_tool.py \
         --pose 0.25 0.00 0.25 3.14159 0.0 0.0
 
 发关节目标：
 
-    ros2 run litearm_moveit_config goal_tool.py \
+    ros2 run litearm_obstacle_avoidance goal_tool.py \
         --joints 0 0 0 -1.5708 0 0 0
 
 回零点（七个关节全 0）：
 
-    ros2 run litearm_moveit_config goal_tool.py --home
+    ros2 run litearm_obstacle_avoidance goal_tool.py --home
 
 目标发布到 supervisor（不是 RViz 的 move_group Execute），执行期间会打印
 /d435i_supervisor/status；默认需要输入 y 确认，脚本里加 --yes。

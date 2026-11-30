@@ -1,4 +1,4 @@
-# sensors_3d.yaml — D435i 点云进入 MoveIt Octomap 的配置。
+# sensors_3d_gazebo.yaml — D435i 点云进入 MoveIt Octomap 的配置。
 #
 # 数据链路
 # ========

@@ -313,10 +313,10 @@ ls /dev/ttyACM*            # 应看到 /dev/ttyACM0
 
 ### 真机 D435i 避障
 
-真机 D435i 避障栈在 `litearm_moveit_config`：
+真机 D435i 避障栈在 `litearm_obstacle_avoidance`：
 
 ```bash
-ros2 launch litearm_moveit_config litearm_real_avoidance.launch.py
+ros2 launch litearm_obstacle_avoidance litearm_real_avoidance.launch.py
 ```
 
 它不启动 Gazebo，启动直连 USB 控制栈、MoveIt 和 RealSense，并运行对剩余
@@ -326,7 +326,7 @@ ros2 launch litearm_moveit_config litearm_real_avoidance.launch.py
 位置。手眼变换是物理测量：换机器人、换相机、换安装位置，或相机被移动、
 碰过，都必须重新标定；即使同一工位复用，也要做点云/模型重合检查。具体
 流程和 launch 参数见
-[`litearm_moveit_config/README.zh-CN.md`](litearm_moveit_config/README.zh-CN.md)。
+[`litearm_obstacle_avoidance/README.zh-CN.md`](litearm_obstacle_avoidance/README.zh-CN.md)。
 
 ## 从另一个终端连上这套栈
 
@@ -368,7 +368,7 @@ export ROS_DOMAIN_ID=42; export ROS_LOCALHOST_ONLY=1
 | 产品 | LiteArm 机械臂系列 |
 | 本仓库定位 | ROS 2 上的 MoveIt 2 集成 |
 | ROS 2 发行版 | Humble Hawksbill |
-| 状态 | 活跃 —— `litearm_moveit_config`、`litearm_dual_arm` 可用 |
+| 状态 | 活跃 —— `litearm_moveit_config`、`litearm_dual_arm`、`litearm_obstacle_avoidance` 可用 |
 
 ## 包内容
 
@@ -376,8 +376,7 @@ export ROS_DOMAIN_ID=42; export ROS_LOCALHOST_ONLY=1
 | --- | --- |
 | `litearm_moveit_config` | litearm 七轴臂的 MoveIt 2 配置：SRDF 与碰撞矩阵、KDL 运动学、由固件参数表派生的关节限位、OMPL 规划流水线、`moveit_controllers`、RViz 布局、launch 文件，以及验收探针 |
 | `litearm_dual_arm` | 双 LiteArm 的 MoveIt 2 集成：由单臂描述生成双臂 URDF/SRDF，一个 move_group 内提供 `left_arm`/`right_arm`/`both_arms` 三个组和共享 Planning Scene；左右臂碰撞对默认全部保留，用于双臂互碰检查。含确定性仿真执行桥、双通道 action server、碰撞/同步/fail-closed 验收探针、不带夹爪的同步搬运任务（虚拟托盘 + 双笛卡尔路径）、共享工作空间交替作业任务，以及接两套 side 命名空间控制栈的真机入口（默认只规划，执行需授权/急停/标定门控） |
-| `litearm_obstacle_avoidance` | 机械臂 + LiteGrip 夹爪的组合描述与 SRDF：夹爪作为末端工具参与碰撞检查；规划参数复用 `litearm_moveit_config`。夹爪安装偏移按“拆掉 10.3 mm 端盖、尾部凸台占位”取 0.0538 m，；另含 `scene.yaml` 静态工位（scene_builder/scene_probe）、夹爪全行程保守包络（默认 10 mm 外扩，margin_probe 验收）、执行监督 avoid_supervisor（取消/重规划、失败后低速撤退、数据过期拒动，replan_probe/safety_probe 验收）与干跑验收 |
-| `litearm_d435i_perception` | Gazebo Classic 中固定外置 D435i 的感知避障演示：深度点云经 MoveIt Octomap（含机器人自滤波）进入 PlanningScene，支持位姿/关节目标、执行中剩余轨迹复检与“停 → 重规划”、可选 Gazebo 动态障碍；含 RViz 布局与验收探针 |
+| `litearm_obstacle_avoidance` | 机械臂避障包（由原 `litearm_d435i_perception` 和 `litearm_obstacle_avoidance` 合并）：机械臂 + LiteGrip 夹爪的组合描述与 SRDF、复用 `litearm_moveit_config` 的规划参数、`scene.yaml` 静态工位、夹爪全行程保守包络、假硬件干跑栈、Gazebo Classic 仿真栈、执行监督与验收探针。另含 D435i 感知栈（Gazebo 固定外置相机、腕装相机多视角扫描）和真机眼在手外避障栈：手眼标定 TF、C++ `cloud_envelope_filter`（3cm 模型包络 + 飞点过滤）、带停-重规划的 `d435i_supervisor`，以及 RViz 目标 marker / 命令行目标工具 |
 
 其中两点在各自文件头部有详细说明，这里只给结论：
 

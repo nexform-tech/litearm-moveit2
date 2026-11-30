@@ -10,7 +10,7 @@
     4. 静态 TF              base_link -> camera_link（读手眼标定 JSON）
     5. d435i_supervisor     规划 / 执行 / 剩余轨迹复检 / 取消 / 重规划
     6. cloud_envelope_filter 可切换的 3cm 机器人包络点云过滤
-    7. 已知静态场景（可选）  scene_builder.py + scene_real.yaml
+    7. 已知静态场景（可选）  scene_builder.py + scene.yaml
 
 不启动
 ======
@@ -28,19 +28,19 @@ fx=910.37 不一致；不要直接用原始文件做真机运动，必须用 _fi
 两者通过驱动发布的 camera_link -> camera_*_optical_frame 静态 TF 连接。
 
     # 正常启动（真机、相机、MoveIt、supervisor）
-    ros2 launch litearm_moveit_config litearm_real_avoidance.launch.py
+    ros2 launch litearm_obstacle_avoidance litearm_real_avoidance.launch.py
 
     # 只做感知/规划，不开真机控制栈（控制栈已在别处运行）
-    ros2 launch litearm_moveit_config litearm_real_avoidance.launch.py \
+    ros2 launch litearm_obstacle_avoidance litearm_real_avoidance.launch.py \
         start_control:=false
 
     # 第一次上真机：先只开相机 + MoveIt + RViz，手动在 RViz 里 Plan，
     # 确认点云、Octomap、自滤波都干净后再启动 supervisor 执行
-    ros2 launch litearm_moveit_config litearm_real_avoidance.launch.py \
+    ros2 launch litearm_obstacle_avoidance litearm_real_avoidance.launch.py \
         start_supervisor:=false
 
     # 换标定文件：
-    ros2 launch litearm_moveit_config litearm_real_avoidance.launch.py \
+    ros2 launch litearm_obstacle_avoidance litearm_real_avoidance.launch.py \
         calibration_file:=/path/to/handeye.json
 
 安全
@@ -71,6 +71,7 @@ from launch.actions import (DeclareLaunchArgument, IncludeLaunchDescription,
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+from moveit_configs_utils import MoveItConfigsBuilder
 
 DEFAULT_DOMAIN_ID = "42"
 
@@ -367,21 +368,21 @@ def _launch_setup(context, *_args, **_kwargs):
     env = _isolation_env(domain_id, localhost_only)
 
     moveit_share = get_package_share_directory("litearm_moveit_config")
-    perception_share = get_package_share_directory("litearm_d435i_perception")
+    own_share = get_package_share_directory("litearm_obstacle_avoidance")
 
     calibration_file = resolve("calibration_file").strip() or os.path.join(
-        moveit_share, "config", "handeye",
+        own_share, "config", "handeye",
         "handeye_eye_to_hand_TSAI_20261127_110042_fixed.json")
     calibration_file = os.path.abspath(os.path.expanduser(calibration_file))
     sensors_file = resolve("sensors_file").strip() or os.path.join(
-        moveit_share, "config", "sensors_3d_real.yaml")
+        own_share, "config", "sensors_3d_real.yaml")
     sensors_file = os.path.abspath(os.path.expanduser(sensors_file))
     rviz_config = resolve("rviz_config").strip()
     if not rviz_config:
         candidate = os.path.join(
-            moveit_share, "rviz", "real_avoidance.rviz")
+            own_share, "rviz", "real_avoidance.rviz")
         if not os.path.isfile(candidate):
-            candidate = os.path.join(perception_share, "rviz", "d435i.rviz")
+            candidate = os.path.join(own_share, "rviz", "d435i.rviz")
         rviz_config = candidate if os.path.isfile(candidate) else os.path.join(
             moveit_share, "rviz", "moveit.rviz")
     rviz_config = os.path.abspath(os.path.expanduser(rviz_config))
@@ -418,21 +419,46 @@ def _launch_setup(context, *_args, **_kwargs):
             "shape_tf_cache_wait": f"{shape_wait:.3f}",
             "allow_move_group_execution":
                 "true" if allow_move_group_execution else "false",
-            "start_cloud_envelope_filter":
-                "true" if start_cloud_filter else "false",
-            "cloud_envelope_padding": f"{cloud_padding:.3f}",
-            "cloud_envelope_enabled":
-                "true" if cloud_enabled else "false",
-            "cloud_flying_pixel_filter":
-                "true" if cloud_flying else "false",
-            "cloud_flying_pixel_depth_jump": f"{cloud_flying_jump:.3f}",
-            "cloud_flying_pixel_radius": str(cloud_flying_radius),
             "rviz_config": rviz_config,
             "log_level": log_level,
             "ros_domain_id": domain_id,
             "ros_localhost_only": localhost_only,
         }.items(),
     ))
+
+    # 1b) 可选的机器人包络 / 飞点过滤。节点和启动参数现在都归本包，
+    #     litearm_moveit.launch.py 不再跨包启动它。ShapeMask 需要机器人
+    #     描述和 SRDF，所以这里用 MoveItConfigsBuilder 展开同一份配置。
+    if start_cloud_filter:
+        cloud_moveit_config = (
+            MoveItConfigsBuilder("litearm",
+                                 package_name="litearm_moveit_config")
+            .robot_description(mappings={"litearm_port": port})
+            .to_moveit_configs()
+        )
+        actions.append(Node(
+            package="litearm_obstacle_avoidance",
+            executable="cloud_envelope_filter",
+            name="cloud_envelope_filter",
+            output="screen",
+            additional_env=env,
+            parameters=[
+                cloud_moveit_config.robot_description,
+                cloud_moveit_config.robot_description_semantic,
+                {
+                    "input_topic": "/camera/depth/color/points",
+                    "output_topic": "/camera/depth/color/points_envelope",
+                    "base_frame": base_frame,
+                    "marker_frame": base_frame,
+                    "padding": cloud_padding,
+                    "enabled": cloud_enabled,
+                    "flying_pixel_filter": cloud_flying,
+                    "flying_pixel_depth_jump": cloud_flying_jump,
+                    "flying_pixel_radius": cloud_flying_radius,
+                    "camera_info_topic": "/camera/depth/camera_info",
+                },
+            ],
+        ))
 
     # 2) RealSense 驱动。直接起 realsense2_camera_node，而不是 include
     #    rs_launch.py：后者的 parse_launch_arguments 会把父 launch 的全部
@@ -473,7 +499,7 @@ def _launch_setup(context, *_args, **_kwargs):
 
     # 3) 标定外参 -> base_link -> camera_link 静态 TF。
     actions.append(Node(
-        package="litearm_moveit_config",
+        package="litearm_obstacle_avoidance",
         executable="camera_calibration_tf.py",
         name="camera_calibration_tf",
         output="screen",
@@ -491,7 +517,7 @@ def _launch_setup(context, *_args, **_kwargs):
     # 4) 规划 / 执行 / 复检 / 重规划。默认低速，数据过期时拒绝运动。
     if start_supervisor:
         actions.append(Node(
-            package="litearm_d435i_perception",
+            package="litearm_obstacle_avoidance",
             executable="d435i_supervisor.py",
             output="screen",
             additional_env=env,
@@ -537,7 +563,7 @@ def _launch_setup(context, *_args, **_kwargs):
     # 5) RViz 6-DOF 目标 marker：只负责选目标，执行仍交给 supervisor。
     if start_goal_marker:
         actions.append(Node(
-            package="litearm_moveit_config",
+            package="litearm_obstacle_avoidance",
             executable="goal_marker.py",
             output="screen",
             additional_env=env,
@@ -604,7 +630,7 @@ def _launch_setup(context, *_args, **_kwargs):
         f"  失败后: {'低速撤退到 ready' if retreat_enabled else '原地 safe_stop'}\n"
         f"  RViz: {rviz_config}\n"
         f"  执行: RViz 里拖动 marker -> 右键“发送目标”；"
-        f"或 ros2 run litearm_moveit_config goal_tool.py --pose ...\n"
+        f"或 ros2 run litearm_obstacle_avoidance goal_tool.py --pose ...\n"
         f"  ⚠ 首次真机运行：急停在手，工作区清空；先在 RViz 里 Plan，"
         f"确认没有幽灵障碍后再执行。\n"
         f"  ⚠ 终端里使用 ros2 命令前先执行:\n"

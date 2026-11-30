@@ -30,8 +30,8 @@
   ======
   和固定外置相机同一约定：camera_link +X 为视线，optical frame 用
   rpy(-pi/2, 0, -pi/2) 转成 REP 103（x 右、y 下、z 前）。点云 header 的
-  frame_id 取 optical frame，因此 PointCloudOctomapUpdater 和
-  sensors_3d.yaml 完全复用，不需要改配置。
+  frame_id 取 optical frame，因此 PointCloudOctomapUpdater 按同一套约定
+  读取点云，sensors_3d_wrist.yaml / sensors_3d_wrist_only.yaml 不需要改配置。
 
   ⚠ Gazebo 侧 robot 的 link/joint 同名冲突由 launch 里的
     _rename_gazebo_links() 处理：ee_link 会被改成 gz_ee_link，本文件里
