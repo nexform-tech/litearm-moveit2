@@ -1,0 +1,42 @@
+# dual_arm_mounts_litegrip.yaml — 双臂 + LiteGrip 夹爪的挂载配置（opt-in）。
+#
+# 这是 MuJoCo 交接任务专用的挂载文件；默认 dual_arm_mounts.yaml 仍是
+# tool: none，现有 carry/alternating 模型和测试不受影响。
+#
+# 左右基座仍是台架参考值，不是实测标定；仿真只验证算法与执行链路。
+# 真机使用前必须测量 xyz/rpy 并置 calibration.measured: true。
+#
+# LiteGrip 参数来源：
+#   * mount_xyz：litearm_litegrip.geometry.urdf.xacro 的 ee_link -> 夹爪
+#     base_footprint 安装偏移（拆端盖后 0.0641 - 0.0103 = 0.0538 m）。
+#   * tcp_xyz：夹爪 base_link 下的抓取中心；手指滑动关节平面
+#     z≈0.034083，指尖延伸到 z≈0.1125，取中点 0.0665 m。
+#   * stroke / opening_max：litegrip_description 默认单指行程 0.042726 m，
+#     总开口 = 2 × stroke = 0.085452 m。
+#   * effort_n：夹爪模型 effort 占位值；MuJoCo 用它做力限（仿真取 20 N）。
+frame: world
+
+calibration:
+  measured: false
+  note: >-
+    仿真用参考布置；真机执行前必须按实际安装测量并置 measured: true。
+
+left:
+  xyz: [0.0, 0.38, 0.0]
+  rpy: [0.0, 0.0, 1.5707963267948966]  # 90 deg
+
+right:
+  xyz: [0.0, -0.38, 0.0]
+  rpy: [0.0, 0.0, 1.5707963267948966]  # 90 deg
+
+tool:
+  type: litegrip
+  # 空字符串 = 通过 ament 索引定位 litegrip_description 的 xacro
+  xacro: ""
+  link_prefix: litegrip_
+  mount_xyz: [0.0, 0.0, 0.0538]
+  mount_rpy: [0.0, 0.0, 1.5707963267948966]  # 90 deg
+  tcp_xyz: [0.0, 0.0, 0.0665]
+  stroke: 0.042726
+  opening_max: 0.085452
+  effort_n: 20.0

@@ -1,0 +1,68 @@
+# dual_handover.yaml — MuJoCo 双臂交接 + 180° 重定向任务配置。
+#
+# 工件：0.30 m 长条，沿 Y 轴；左臂从 +Y 侧抓 +Y 端（y=+0.13），
+# 右臂从下方（tool Z 向上）抓重心（y=0），交接后右臂绕世界 Z 轴转 180°，
+# 再放到 x=0.40 的放置立柱上。
+#
+# 位姿是 TCP（夹爪抓取中心）在 world 下的位姿；xyzw 是四元数。
+#   * 左侧抓取：tool Z = -Y（从 +Y 侧接近），tool X = +X（开合沿 X），
+#     四元数 = Rx(+90°) = (0.7071, 0, 0, 0.7071)。
+#   * 右侧抓取：tool Z = +Z（从下方接近），identity = (0,0,0,1)。
+#   * 右臂 180° 重定向：绕世界 Z 转 180° = (0,0,1,0)。
+#
+# 这些值已用当前挂载的 KDL IK 逐一验证；换挂载或换工件后必须重算。
+frame: world
+scene: handover_static
+object: handover_bar
+variant: regrasp
+rotation_deg: 180
+
+gripper:
+  open_m: 0.060       # 接近/释放时的开口（工件 X 向宽度 0.03）
+  close_m: 0.028      # 夹紧开口，略小于工件宽度以产生预紧
+  effort_n: 20.0
+  close_time_s: 2.0
+
+poses:
+  left_pre_pick:
+    xyz: [0.32, 0.13, 0.50]
+    xyzw: [0.70710678, 0.0, 0.0, 0.70710678]
+  left_pick:
+    xyz: [0.32, 0.13, 0.365]
+    xyzw: [0.70710678, 0.0, 0.0, 0.70710678]
+  left_handover:
+    xyz: [0.32, 0.13, 0.55]
+    xyzw: [0.70710678, 0.0, 0.0, 0.70710678]
+  right_pre_handover:
+    xyz: [0.32, 0.0, 0.60]
+    xyzw: [0.0, 0.0, 0.0, 1.0]
+  right_handover:
+    xyz: [0.32, 0.0, 0.55]
+    xyzw: [0.0, 0.0, 0.0, 1.0]
+  right_regrasp_180:
+    xyz: [0.32, 0.0, 0.55]
+    xyzw: [0.0, 0.0, 1.0, 0.0]
+  right_pre_place:
+    xyz: [0.40, 0.0, 0.48]
+    xyzw: [0.0, 0.0, 1.0, 0.0]
+  right_place:
+    xyz: [0.40, 0.0, 0.42]
+    xyzw: [0.0, 0.0, 1.0, 0.0]
+  left_retreat_joints: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  right_retreat_joints: [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+
+motion:
+  planning_time_s: 10.0
+  velocity_scaling: 0.10
+  acceleration_scaling: 0.10
+  cartesian_step_m: 0.0025
+  samples: 25
+  goal_tolerance_rad: 0.020
+  execute_timeout_s: 30.0
+
+validation:
+  position_tolerance_m: 0.040
+  orientation_tolerance_rad: 0.200
+  yaw_tolerance_deg: 20.0
+  drop_height_m: 0.080
+  min_gripper_contacts: 1

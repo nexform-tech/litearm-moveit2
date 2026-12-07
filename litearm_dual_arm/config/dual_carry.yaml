@@ -1,0 +1,107 @@
+# dual_carry.yaml — 确定性仿真里的双臂同步搬运。
+#
+# 托盘由两个虚拟夹持点表示，不需要夹爪：
+#   * 左右工具分别对准 start_center ± separation_axis * hand_separation/2；
+#   * 两个位姿用 /compute_ik 求到关节角；
+#   * 两臂分别做笛卡尔直线，按共同进度拼成 14 关节同步轨迹；
+#   * 每个采样点检查双臂互碰、托盘间距、共面和姿态。
+#
+# 这组数值是按当前“两臂都 yaw=+90°、基座 y=±0.38 m”的挂载搜索出来的：
+#   start: left (0.1, 0.05, 0.50), right (-0.1, 0.05, 0.50)
+#   end  : left (0.22, 0.05, 0.50), right (0.02, 0.05, 0.50)
+# 工具 Z 轴朝上，托盘由两个工具法兰从下方托住。左右方向沿世界 X。
+#
+# ⚠ 改挂载、改台面或换工具后必须重新做 IK/FK/碰撞验证，不能直接沿用。
+
+# 任务坐标系。当前只支持 world；改它还要同步改 RViz Fixed Frame 和规划帧。
+frame: world
+
+# 规划场景名，对应 dual_scenes.yaml 的 scenes.<name>。
+# 任务启动时经 /apply_planning_scene 把它加进 MoveIt 的碰撞世界；
+# 当前的 dual_carry_static 只包含一张工作台。
+scene: dual_carry_static
+
+# 托盘起始中心（world，m）。左右虚拟夹持点由它推导：
+#   left  = start_center + separation_axis * hand_separation_m / 2
+#   right = start_center - separation_axis * hand_separation_m / 2
+start_center: [0.0, 0.05, 0.50]
+
+# 搬运方向（world，读取时会归一化，不必人工保证单位长度）。当前沿世界 +X。
+direction: [1.0, 0.0, 0.0]
+
+# 沿 direction 移动的距离（m，必须 > 0）。终点中心 = start_center + direction * distance_m。
+distance_m: 0.12
+
+# 两个虚拟夹持点之间的距离（m，必须 > 0），即托盘被两个法兰托住的跨度。
+hand_separation_m: 0.20
+
+# 两个夹持点的分布轴（world，读取时会归一化）：left 在 +轴，right 在 -轴。
+separation_axis: [1.0, 0.0, 0.0]
+
+# 左右工具朝向（四元数 x, y, z, w，读取时会归一化）。
+# 表示 left_ee_link / right_ee_link 在 world 下的姿态；identity 即工具轴与
+# world 对齐（工具 Z 轴朝上，托盘放在两个法兰上方）。
+left_xyzw: [0.0, 0.0, 0.0, 1.0]
+right_xyzw: [0.0, 0.0, 0.0, 1.0]
+
+# 已对当前挂载验证过的起始关节角（rad，joint1..7）。左右必须成对出现：
+#   * 提供了：先用 /check_state_validity 查碰撞，再用 FK 核对它与上面的工具
+#     位姿一致；碰撞或对不上直接报错（fail-closed）。
+#   * 不提供：用 /compute_ik 现场求解。
+# KDL IK 会返回不同的解，某些解会让左右臂互相穿插；这里固定一组已验证
+# 无碰撞的解。改挂载后必须重新求 IK 并更新这两组值。
+start_left_rad:
+  [-2.219804, -0.856911, -1.169210, -1.766180, 0.189417, 1.286225, 0.952704]
+start_right_rad:
+  [-1.949808, 0.652561, 1.334325, -1.200931, -2.363724, -0.770738, -1.353617]
+
+motion:
+  # 用 both_arms 规划到起始位形时，给 MoveIt 的规划时间上限（s）。
+  planning_time_s: 10.0
+
+  # MoveIt 速度缩放 [0, 1]；同时用于起始规划和两条笛卡尔路径。
+  velocity_scaling: 0.10
+
+  # MoveIt 加速度缩放 [0, 1]；同时用于起始规划和两条笛卡尔路径。
+  acceleration_scaling: 0.10
+
+  # 笛卡尔插补步长（m）。越小采样越密、规划越慢、轨迹越平滑。
+  max_cartesian_step_m: 0.0025
+
+  # /compute_cartesian_path 的 jump_threshold（无量纲）：
+  # 用来拒绝相邻点之间关节角的突跳（IK 解跳变）；0 表示关闭该检查。
+  cartesian_jump_threshold: 5.0
+
+  # /compute_cartesian_path 的 revolute_jump_threshold（rad）：
+  # 单个转动关节相邻点之间允许的最大跳变。
+  revolute_jump_threshold_rad: 0.50
+
+  # 拼出来的 14 关节同步轨迹总时长（s），必须 > 0。
+  # 采样间隔 dt = path_duration_s / (samples - 1)；两臂共用同一条时间轴。
+  path_duration_s: 8.0
+
+  # 同步轨迹的采样点数（必须 >= 2）。
+  # 搬运段逐点做碰撞/几何复检；起始轨迹复检用 min(20, samples) 个点。
+  samples: 41
+
+  # 规划目标容差（rad）。也作为 bridge 执行时的目标容差；
+  # 搬运段的执行容差用它的 2 倍，给同步轨迹留一点余量。
+  goal_tolerance_rad: 0.020
+
+  # 预留字段：当前代码只读取、未参与超时计算。
+  # /execute_dual 实际等待 = 轨迹时长 + 30 s（见 dual_arm_task_client.py）。
+  execution_timeout_s: 30.0
+
+validation:
+  # 每个采样点单臂末端位置相对期望位置的最大误差（m）。
+  position_tolerance_m: 0.002
+
+  # 每个采样点单臂末端姿态相对期望四元数的最大误差（rad）。
+  orientation_tolerance_rad: 0.010
+
+  # |左右实际间距 − hand_separation_m| 的最大值（m），
+  # 用来保证两个夹持点不会相互靠近或远离。
+  separation_tolerance_m: 0.002
+
+  # 左右工具高度差（world Z）的最大值（m），用来保证两个法兰共面。
+  plane_tolerance_m: 0.002
