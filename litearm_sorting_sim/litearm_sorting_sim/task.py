@@ -44,6 +44,14 @@ DEFAULT_GAP = 0.0127
 # 俯视抓台面小件时让指尖垫落在工件中部；pad 下缘比工件底面高约 4 mm，
 # 不会顶进台面。碰撞 pad 在查看器里不可见，可见的手指网格已拉长到夹持点。
 TIP_PAD_DROP = 0.0626
+# 标准小件的夹持宽度都是 32 mm：方块 32 mm 见方、长方体 64×32 mm 夹短边、
+# 圆柱直径 32 mm。长条宽 40 mm。闭合量由 ArmController 按工件宽度反算。
+SMALL_PART_GRASP_WIDTH = 0.032
+BAR_GRASP_WIDTH = 0.040
+# 俯视抓取时指垫中心在 TCP 下方约 70 mm，TCP 姿态误差会被力臂放大。
+# 抓取段比通用 IK 容差（5 mm / 4.6°）收紧到 3 mm / 2°，避免指垫偏到工件侧面。
+GRASP_POS_TOL = 3e-3
+GRASP_ROT_TOL = 0.035
 # 左臂虽然几何上能伸到 0/1 号盒，但跨越整个台面时末端的关节空间路径会把盒子
 # 拖走（实测 0 号盒被拖动 14 cm）。小件统一走“左臂放到公共区、右臂入盒”，
 # 只有右臂直接抓取（x >= -0.20）的工件由右臂独立完成。
@@ -430,8 +438,10 @@ class SortingTask:
             self.arm.step(other_q, q_side, other_grip, grip_side, seconds=seconds)
 
     def _place_attached(self, side: str, task: PickTask, ordinal: int, bin_index: int,
-                        allow, *, closed: float = 0.030) -> bool:
+                        allow, *, closed: float | None = None) -> bool:
         """把工件送到收纳盒口上方 2 cm，张开夹爪让工件自由落入盒内。"""
+        if closed is None:
+            closed = self.arm.grip_opening_for_width(SMALL_PART_GRASP_WIDTH)
         target, place_yaw = self._bin_target(bin_index, ordinal, task.shape, task.height)
         other = "right" if side == "left" else "left"
         # 二次抓取后的腕部朝向可能让某个 IK 分支不可达；盒口上方松爪时
@@ -548,15 +558,21 @@ class SortingTask:
             for hover_dz in (0.15, 0.10, 0.06):
                 hover = base + np.array([0.0, 0.0, tcp_grasp_z + hover_dz])
                 pre = base + np.array([0.0, 0.0, tcp_grasp_z + min(0.05, hover_dz)])
-                qh_try = self.arm.solve_pose_path(side, f"{side}_gripper_tcp_link", hover, R_try,
-                                                  seed, tries=70, allow=allow)
+                qh_try = self.arm.solve_pose_path(
+                    side, f"{side}_gripper_tcp_link", hover, R_try, seed,
+                    tries=70, allow=allow, pos_tol=GRASP_POS_TOL, rot_tol=GRASP_ROT_TOL,
+                )
                 if qh_try is None:
                     continue
-                qp_try = self.arm.solve_pose(side, f"{side}_gripper_tcp_link", pre, R_try,
-                                             qh_try, tries=50, allow=allow)
-                qg_try = self.arm.solve_pose(side, f"{side}_gripper_tcp_link", grasp, R_try,
-                                             qp_try if qp_try is not None else qh_try,
-                                             tries=50, allow=allow)
+                qp_try = self.arm.solve_pose(
+                    side, f"{side}_gripper_tcp_link", pre, R_try, qh_try,
+                    tries=50, allow=allow, pos_tol=GRASP_POS_TOL, rot_tol=GRASP_ROT_TOL,
+                )
+                qg_try = self.arm.solve_pose(
+                    side, f"{side}_gripper_tcp_link", grasp, R_try,
+                    qp_try if qp_try is not None else qh_try,
+                    tries=50, allow=allow, pos_tol=GRASP_POS_TOL, rot_tol=GRASP_ROT_TOL,
+                )
                 if qp_try is None or qg_try is None:
                     continue
                 if not self.arm.path_clear(side, qh_try, qp_try, allow=allow):
@@ -571,7 +587,7 @@ class SortingTask:
             self.log(f"{task.object_id} 抓取 IK 失败")
             return False
 
-        closed = 0.030
+        closed = self.arm.grip_opening_for_width(SMALL_PART_GRASP_WIDTH)
         # 1) 张开接近抓取位
         if side == "left":
             self.arm.step(qh, other_q, 0.06, 0.07, seconds=1.0)
@@ -603,6 +619,7 @@ class SortingTask:
     def _handover_and_place_right(self, task: PickTask, ordinal: int, left_qh, other_q) -> bool:
         """左臂把工件放到公共区台面，右臂再抓起并入盒（两爪无法同时夹 32 mm 小件）。"""
         allow = (task.object_id,)
+        hold_grip = self.arm.grip_opening_for_width(SMALL_PART_GRASP_WIDTH)
         # 公共区放在盒后壁约 12 cm 处：盒壁在 y≈0.25，原来 (0,0.30) 时张开
         # 的指尖/工件容易在交接或回停车位时擦到盒壁（实测把 0 号盒推 1.6 cm）。
         transfer_center = np.array([0.0, 0.37, self.table_z + task.height / 2.0 + 0.002])
@@ -636,10 +653,10 @@ class SortingTask:
             left_qh, tries=60, allow=allow,
         )
         if q_pre is not None:
-            self.arm.step(q_pre, other_q, 0.030, 0.07, seconds=1.0)
-            self.arm.step(q_left, other_q, 0.030, 0.07, seconds=0.6)
+            self.arm.step(q_pre, other_q, hold_grip, 0.07, seconds=1.0)
+            self.arm.step(q_left, other_q, hold_grip, 0.07, seconds=0.6)
         else:
-            self.arm.step(q_left, other_q, 0.030, 0.07, seconds=1.0)
+            self.arm.step(q_left, other_q, hold_grip, 0.07, seconds=1.0)
         self.arm.step(q_left, other_q, 0.05, 0.07, seconds=0.4)
         self._settle(0.25)
         # 释放前用自身 TCP + 挂接相对位姿估计工件最终位姿；右臂据此重新抓取，
@@ -678,8 +695,18 @@ class SortingTask:
         if task.shape == "rectangle":
             part_yaw += math.pi / 2.0
         right_tcp = part_pos + np.array([0.0, 0.0, TIP_PAD_DROP])
-        hover = right_tcp + np.array([0.0, 0.0, 0.15])
+        # 悬停高度逐级降低，最后退化为“没有 hover、直接从 pre 进入”：公共区
+        # 靠近右臂可达边界，+0.15 m 的悬停位在部分偏航分支上无解（实测会留下
+        # y≈0.405 m 的工件），而 +0.05 m 的 pre 通常仍然可达。
+        approach_pairs: list[tuple[np.ndarray, np.ndarray, bool]] = []
+        for hover_dz in (0.15, 0.10, 0.06):
+            approach_pairs.append((
+                right_tcp + np.array([0.0, 0.0, hover_dz]),
+                right_tcp + np.array([0.0, 0.0, min(0.05, hover_dz)]),
+                False,
+            ))
         pre = right_tcp + np.array([0.0, 0.0, 0.05])
+        approach_pairs.append((pre, pre, True))  # hover-free
         # 同一抓取点有多个腕部解；按工件偏航 ±90°/±45° 依次尝试，
         # 避免某一次 IK 分支不可达就整件放弃。
         if task.shape == "rectangle":
@@ -690,28 +717,42 @@ class SortingTask:
         right_R = qrh = qrp = qrg = None
         for yaw_try in yaw_tries:
             R_try = top_down_rotation([math.cos(yaw_try), math.sin(yaw_try)])
-            qh_try = self.arm.solve_pose_path("right", "right_gripper_tcp_link",
-                                              hover, R_try, self.park_q["right"],
-                                              tries=80, allow=allow)
-            if qh_try is None:
-                continue
-            qp_try = self.arm.solve_pose("right", "right_gripper_tcp_link", pre, R_try,
-                                         qh_try, tries=50, allow=allow)
-            qg_try = self.arm.solve_pose("right", "right_gripper_tcp_link", right_tcp, R_try,
-                                         qp_try if qp_try is not None else qh_try,
-                                         tries=50, allow=allow)
-            if qp_try is None or qg_try is None:
-                continue
-            if not self.arm.path_clear("right", qh_try, qp_try, allow=allow):
-                continue
-            if not self.arm.path_clear("right", qp_try, qg_try, allow=allow):
-                continue
-            right_R, qrh, qrp, qrg = R_try, qh_try, qp_try, qg_try
-            break
+            for hover, pre_try, hover_free in approach_pairs:
+                qh_try = self.arm.solve_pose_path(
+                    "right", "right_gripper_tcp_link", hover, R_try,
+                    self.park_q["right"], tries=80, allow=allow,
+                    pos_tol=GRASP_POS_TOL, rot_tol=GRASP_ROT_TOL,
+                )
+                if qh_try is None:
+                    continue
+                qp_try = qh_try if hover_free else self.arm.solve_pose(
+                    "right", "right_gripper_tcp_link", pre_try, R_try, qh_try,
+                    tries=50, allow=allow, pos_tol=GRASP_POS_TOL, rot_tol=GRASP_ROT_TOL,
+                )
+                qg_try = self.arm.solve_pose(
+                    "right", "right_gripper_tcp_link", right_tcp, R_try,
+                    qp_try if qp_try is not None else qh_try,
+                    tries=50, allow=allow, pos_tol=GRASP_POS_TOL, rot_tol=GRASP_ROT_TOL,
+                )
+                if qp_try is None or qg_try is None:
+                    continue
+                if not self.arm.path_clear("right", qh_try, qp_try, allow=allow):
+                    continue
+                if not self.arm.path_clear("right", qp_try, qg_try, allow=allow):
+                    continue
+                if hover_free:
+                    self.log("  [handover] 右臂悬停不可达，改为无悬停直接进 pre")
+                elif float(hover[2] - right_tcp[2]) < 0.149:
+                    self.log(f"  [handover] 右臂悬停降低到 "
+                             f"{float(hover[2] - right_tcp[2]):.2f} m")
+                right_R, qrh, qrp, qrg = R_try, qh_try, qp_try, qg_try
+                break
+            if right_R is not None:
+                break
         if right_R is None:
             self.log(f"{task.object_id} 右臂公共区抓取 IK 失败")
             return False
-        closed = 0.030
+        closed = hold_grip
         self.arm.step(self.park_q["left"], qrh, 0.07, 0.08, seconds=0.9)
         self._log_part(task, "right_hover")
         self.arm.step(self.park_q["left"], qrp, 0.07, 0.08, seconds=0.5)
@@ -751,19 +792,26 @@ class SortingTask:
         end = self._bar_end_pose(bar, -1.0, bar_center_z + TIP_PAD_DROP)
         seed = self.park_q["left"]
         allow = (bar["object_id"],)
-        qh = self.arm.solve_pose("left", "left_gripper_tcp_link", end + [0, 0, 0.14],
-                                 R, seed, tries=70, allow=allow)
+        qh = self.arm.solve_pose(
+            "left", "left_gripper_tcp_link", end + [0, 0, 0.14], R, seed,
+            tries=70, allow=allow, pos_tol=GRASP_POS_TOL, rot_tol=GRASP_ROT_TOL,
+        )
         qp = None
         qg = None
         if qh is not None:
-            qp = self.arm.solve_pose("left", "left_gripper_tcp_link", end + [0, 0, 0.05],
-                                     R, qh, tries=50, allow=allow)
-            qg = self.arm.solve_pose("left", "left_gripper_tcp_link", end, R,
-                                     qp if qp is not None else qh, tries=50, allow=allow)
+            qp = self.arm.solve_pose(
+                "left", "left_gripper_tcp_link", end + [0, 0, 0.05], R, qh,
+                tries=50, allow=allow, pos_tol=GRASP_POS_TOL, rot_tol=GRASP_ROT_TOL,
+            )
+            qg = self.arm.solve_pose(
+                "left", "left_gripper_tcp_link", end, R,
+                qp if qp is not None else qh,
+                tries=50, allow=allow, pos_tol=GRASP_POS_TOL, rot_tol=GRASP_ROT_TOL,
+            )
         if qh is None or qp is None or qg is None:
             self.log("大件抓取 IK 失败")
             return False
-        closed = 0.038
+        closed = self.arm.grip_opening_for_width(BAR_GRASP_WIDTH)
         self.arm.step(qh, self.park_q["right"], 0.08, 0.07, seconds=1.4)
         self.arm.step(qp, self.park_q["right"], 0.08, 0.07, seconds=0.7)
         self.arm.step(qg, self.park_q["right"], 0.08, 0.07, seconds=0.6)
@@ -787,8 +835,10 @@ class SortingTask:
             self.arm.release()
             return False
         self.arm.step(qh2, self.park_q["right"], closed, 0.07, seconds=1.4)
-        qr = self.arm.solve_pose("right", "right_gripper_tcp_link", right_tcp, R,
-                                 self.park_q["right"], tries=70, allow=allow)
+        qr = self.arm.solve_pose(
+            "right", "right_gripper_tcp_link", right_tcp, R, self.park_q["right"],
+            tries=70, allow=allow, pos_tol=GRASP_POS_TOL, rot_tol=GRASP_ROT_TOL,
+        )
         if qr is None:
             self.log("接方 IK 失败")
             self.arm.release()

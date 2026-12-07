@@ -66,8 +66,8 @@ HighGUI/GTK，`cv2.imshow` 不可用），画面约 10 Hz 刷新，任务结束�
 ## 依赖
 
 ```bash
-# MuJoCo 轻量后端（CPU 即可）
-/usr/bin/python3 -m pip install "mujoco>=3.2" numpy scipy pyyaml pillow
+# MuJoCo 轻量后端（CPU 即可；固定为实测版本）
+/usr/bin/python3 -m pip install "mujoco==3.17.0" numpy scipy pyyaml pillow
 # OpenCV：本机已有 python3-opencv；没有时装
 sudo apt install python3-opencv
 ```
@@ -160,16 +160,21 @@ source ~/litearm_ws/install/setup.bash
 | 长条件入格位 | 3 / 3 |
 | 双臂互撞 / 撞盒 / 撞障碍物 | 0 / 0 / 0 |
 | 小件掉地 | 0 |
-| 用时 | 281.2 s |
+| 用时 | 279.7 s |
 | 自动裁判总分 | 87 |
+| 实测环境 | MuJoCo 3.17.0，Python 3.10.12，Ubuntu 22.04 |
 
+> 上表结果来自 `requirements-mujoco.txt` 固定的 MuJoCo 3.17.0；任务流程未在
+> MuJoCo 4.x 上验证——4.x 的接触/动力学变化会让同一 seed 得到 0 分，扩大版本
+> 范围前必须重新跑完整 demo。
+>
 > 当前版本已去掉“抓取后瞬移工件”的 `place()`，改为先闭爪建立实际相对位姿、
 > 机械臂实际运动到目标后再松爪（详见 `arm.py` / `task.py`）。这次回归是
 > **真实运动 + 盒口上方 2 cm 松爪**口径的成绩。
 >
 > 本次回归中 `cylinder_blue_1` 被碰离检测位置后，由大件前补扫重新找到并补拣
-> 入盒；另有一件（`rectangle_yellow_1`）在抓取 IK 失败后未被补扫重新检出，
-> 因此仍是 17/18。`ArmController.attach` 会校验 TCP 与工件的距离，超限时判定
+> 入盒；计分时仍有一件小件不满足裁判的严格盒内条件，因此是 17/18。
+> `ArmController.attach` 会校验 TCP 与工件的距离，超限时判定
 > “抓空”并跳过，而不是把远处工件拖过台面（旧行为会拖飞收纳盒）。
 > 若要在正式比赛中拿满 18 件，需要在此后补扫台面并重试该工件；当前实现
 > 选择“宁可少 1 件，也不产生撞盒/拖拽罚分”。

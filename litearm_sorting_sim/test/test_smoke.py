@@ -53,6 +53,25 @@ def test_finger_visual_meshes_present():
         assert any("_pad" in g.get("name", "") for g in geoms), body_name
 
 
+def test_gripper_closure_tracks_part_width():
+    """闭合量必须由工件宽度反算，不能比工件窄（否则闭爪会把工件顶飞）。"""
+    pytest.importorskip("mujoco")
+    from litearm_sorting_sim.arena.mujoco_env import MujocoSortingArenaEnv
+    from litearm_sorting_sim.arm import ArmController
+
+    robot = _package_root() / "configs" / "litearm_litegrip.yaml"
+    env = MujocoSortingArenaEnv(robot_config_path=str(robot), mode="color", stage="prelim")
+    try:
+        arm = ArmController(env)
+        for width in (0.032, 0.040):
+            opening = arm.grip_opening_for_width(width)
+            gap = arm._pad_gap_closed["left"] + opening
+            assert gap >= width, (width, gap)
+            assert gap <= width + 0.0015, (width, gap)
+    finally:
+        env.close()
+
+
 def test_mount_config_and_cameras():
     pytest.importorskip("mujoco")
     from litearm_sorting_sim.arena.layout import load_arena_config

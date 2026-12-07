@@ -73,8 +73,8 @@ ends the process directly to avoid a segfault in the GL-context finalizer.
 ## Dependencies
 
 ```bash
-# MuJoCo lightweight backend (CPU is enough)
-/usr/bin/python3 -m pip install "mujoco>=3.2" numpy scipy pyyaml pillow
+# MuJoCo lightweight backend (CPU is enough; pinned to the tested version)
+/usr/bin/python3 -m pip install "mujoco==3.17.0" numpy scipy pyyaml pillow
 # OpenCV: python3-opencv is already installed on this machine; install it if missing
 sudo apt install python3-opencv
 ```
@@ -179,17 +179,22 @@ The generator:
 | Bars in slots | 3 / 3 |
 | Inter-arm collisions / bin collisions / obstacle collisions | 0 / 0 / 0 |
 | Small parts dropped to the floor | 0 |
-| Elapsed time | 281.2 s |
+| Elapsed time | 279.7 s |
 | Automatic referee total | 87 |
+| Tested environment | MuJoCo 3.17.0, Python 3.10.12, Ubuntu 22.04 |
 
+> The results above are from the MuJoCo version pinned in `requirements-mujoco.txt` (3.17.0).
+> The task flow is not validated on MuJoCo 4.x: contact/dynamics changes there make the same
+> seed score 0, so do not widen the pin without re-running the full demo.
+>
 > This version no longer teleports parts with `place()` after grasping. It closes the gripper
 > first, records the actual relative pose, moves the arm to the target, and only then opens the
 > gripper (see `arm.py` / `task.py`). This regression is the **real motion + release 2 cm above
 > the bin opening** result.
 >
 > In this run `cylinder_blue_1` was knocked away from its detected position; the pre-bar
-> re-scan found it again and recovered it into the bin. Another part (`rectangle_yellow_1`)
-> failed its grasp IK and was not re-detected by the re-scan, so the result is still 17/18.
+> re-scan found it again and recovered it into the bin. One small part was outside the
+> referee's strict in-bin volume at scoring time, so the result is 17/18.
 > `ArmController.attach` checks the TCP-to-part distance and treats a large offset as a missed
 > grasp, skipping it instead of dragging a distant part across the table (the old behavior
 > could knock the bins away). Taking all 18 parts in a real contest would need another re-scan

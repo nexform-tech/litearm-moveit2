@@ -155,7 +155,68 @@ class ArmController:
             ]
             for side in self.sides
         }
+        # 夹爪闭合量不再凭经验写死：先测出指令 0 时两块指垫内表面的间距，
+        # 之后按工件宽度反算 ``gripper_opening``（见 ``grip_opening_for_width``）。
+        self._pad_gap_closed: dict[str, float] = {
+            side: self._measure_pad_gap_closed(side) for side in self.sides
+        }
+        # 指尖抓取时只允许目标工件碰这两块滑块上的 pad geom；臂的其它连杆
+        # 扫到工件仍然算碰撞（原先按名字前缀把整个工件类都豁免了）。
+        self.grasp_pad_bodies: dict[str, set[str]] = {
+            side: {
+                f"{side}_litegrip_gripper_slider_link1",
+                f"{side}_litegrip_gripper_slider_link2",
+            }
+            for side in self.sides
+        }
         self._configure_dynamics()
+
+    def _measure_pad_gap_closed(self, side: str) -> float:
+        """测出 gripper_opening=0 时两指 pad 内表面的间距。
+
+        ``_apply_finger_visual`` 把开合量映射成 q = 0.042726 - opening/2，
+        而两块指垫随滑块对称内移，因此内表面间距与 opening 严格线性：
+        ``gap(opening) = gap_closed + opening``。这里只测截距，模型或资产
+        改尺寸后无需再维护魔法常数。
+        """
+        model = self.model
+        d = self.ik_data
+        jids = [
+            mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, f"{side}_gripper_slide_joint_right"),
+            mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, f"{side}_gripper_slide_joint_left"),
+        ]
+        for jid in jids:
+            d.qpos[int(model.jnt_qposadr[jid])] = float(model.jnt_range[jid, 1])
+        mujoco.mj_kinematics(model, d)
+        opening_link = mujoco.mj_name2id(
+            model, mujoco.mjtObj.mjOBJ_BODY, f"{side}_litegrip_gripper_opening_link"
+        )
+        axis = d.xmat[opening_link].reshape(3, 3)[:, 0]
+        pad_ids = [
+            mujoco.mj_name2id(
+                model, mujoco.mjtObj.mjOBJ_GEOM,
+                f"{side}_litegrip_gripper_slider_link{link}_pad0",
+            )
+            for link in (1, 2)
+        ]
+        centres = [float(d.geom_xpos[gid] @ axis) for gid in pad_ids]
+        pad_half_x = 0.5 * float(
+            model.geom_size[pad_ids[0], 0] + model.geom_size[pad_ids[1], 0]
+        )
+        gap = abs(centres[1] - centres[0]) - 2.0 * pad_half_x
+        if gap <= 0.0:
+            raise RuntimeError(f"invalid closed pad gap for {side}: {gap}")
+        return gap
+
+    def grip_opening_for_width(self, width: float, clearance: float = 0.001) -> float:
+        """按工件夹持宽度反算夹爪开合指令。
+
+        ``clearance`` 是两侧合计的余量：指垫内表面留 1 mm 间隙，避免在
+        任务级夹持建立前用指垫把工件顶飞（原先 fixed 0.030 对 32 mm 件
+        只剩 31.55 mm 内距，闭合瞬间就会把工件挤出去）。
+        """
+        gap_closed = next(iter(self._pad_gap_closed.values()))
+        return float(np.clip(float(width) + float(clearance) - gap_closed, 0.0015, 0.06))
 
     # ── 模型参数 ─────────────────────────────────────────────────────
     def _configure_dynamics(self) -> None:
@@ -242,6 +303,8 @@ class ArmController:
         *,
         iterations: int = 400,
         damping: float = 0.08,
+        pos_tol: float = 5e-3,
+        rot_tol: float = 0.08,
     ) -> np.ndarray | None:
         lows, highs = self.lows[side], self.highs[side]
         q = (
@@ -289,7 +352,7 @@ class ArmController:
                 + np.cross(R[:, 2], rotation[:, 2])
             )
         )
-        if ep < 5e-3 and eo < 0.08:
+        if ep < pos_tol and eo < rot_tol:
             return q.copy()
         return None
 
@@ -320,8 +383,29 @@ class ArmController:
             con = d.contact[ci]
             n1 = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_BODY, int(self.model.geom_bodyid[con.geom1])) or ""
             n2 = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_BODY, int(self.model.geom_bodyid[con.geom2])) or ""
+            g1 = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, int(con.geom1)) or ""
+            g2 = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, int(con.geom2)) or ""
             pair = tuple(sorted((n1, n2)))
-            if any(name in pair for name in allow):
+            if n1 in allow or n2 in allow:
+                # 目标工件只允许碰本臂夹爪滑块的 pad geom——那是抓取本身。
+                # 碰臂的其它连杆（下探时扫到工件）、盒壁、障碍物或另一条臂
+                # 都算碰撞；落在台面（world）上不算。
+                target_is_n1 = n1 in allow
+                other_body = n2 if target_is_n1 else n1
+                other_geom = g2 if target_is_n1 else g1
+                # 大件交接时工件同时被另一条臂的 pad 夹着，所以两侧夹爪的
+                # 指垫都允许；任何臂的其它连杆仍然算碰撞。
+                pad_bodies = self.grasp_pad_bodies[side] | self.grasp_pad_bodies[
+                    "right" if side == "left" else "left"
+                ]
+                if (
+                    other_body in pad_bodies
+                    and (other_geom.endswith("_pad0") or other_geom.endswith("_pad1"))
+                ):
+                    continue
+                if other_body == "world":
+                    continue
+                bad.append(pair)
                 continue
             if n1 in ("world", "mount_left", "mount_right") or n2 in ("world", "mount_left", "mount_right"):
                 if "base_link" in pair or "world" in pair:
@@ -351,6 +435,8 @@ class ArmController:
         *,
         tries: int = 24,
         allow: Iterable[str] = (),
+        pos_tol: float = 5e-3,
+        rot_tol: float = 0.08,
     ) -> np.ndarray | None:
         body_id = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, body_name)
         if body_id < 0:
@@ -358,7 +444,8 @@ class ArmController:
         best: tuple[float, np.ndarray] | None = None
         for attempt in range(tries):
             q0 = seed if attempt == 0 else self.rng.uniform(self.lows[side], self.highs[side])
-            q = self.ik(side, body_id, position, rotation, q0)
+            q = self.ik(side, body_id, position, rotation, q0,
+                        pos_tol=pos_tol, rot_tol=rot_tol)
             if q is None:
                 continue
             if self.contacts_bad_for(side, q, allow):
@@ -379,6 +466,8 @@ class ArmController:
         tries: int = 40,
         allow: Iterable[str] = (),
         samples: int = 28,
+        pos_tol: float = 5e-3,
+        rot_tol: float = 0.08,
     ) -> np.ndarray | None:
         """``solve_pose`` 的路径版本：只接受从当前关节角到解的整段插值都无碰撞的解。
 
@@ -393,7 +482,8 @@ class ArmController:
         best: tuple[float, np.ndarray] | None = None
         for attempt in range(tries):
             q0 = seed if attempt == 0 else self.rng.uniform(self.lows[side], self.highs[side])
-            q = self.ik(side, body_id, position, rotation, q0)
+            q = self.ik(side, body_id, position, rotation, q0,
+                        pos_tol=pos_tol, rot_tol=rot_tol)
             if q is None:
                 continue
             if self.contacts_bad_for(side, q, allow):
