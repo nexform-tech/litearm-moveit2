@@ -1,0 +1,7 @@
+# 轻量级 MuJoCo 后端依赖（无需 Isaac Sim / 无需 RTX 高端显卡）
+# 安装命令：pip install -r requirements-mujoco.txt
+mujoco>=3.2.0
+numpy>=1.24.0
+scipy>=1.10.0
+pyyaml>=6.0
+pillow>=10.0.0

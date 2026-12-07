@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "competition": "中国高校智能机器人创意大赛·双臂协同分拣搬运赛「视觉分拣线」",
+  "units": "m",
+  "table": {
+    "size": [1.20, 0.60, 0.04],
+    "center_xy": [0.0, 0.225],
+    "top_z": 0.75,
+    "color": [0.94, 0.95, 0.96],
+    "rear_zone_color": [0.87, 0.90, 0.93]
+  },
+  "robot_mount_zones": {
+    "base_spacing_range_m": [0.58, 0.62],
+    "recommended_base_xy": [[-0.30, 0.0], [0.30, 0.0]],
+    "base_box_size_xy": [0.15, 0.15],
+    "max_reach_flange_m": 0.80,
+    "dof_per_arm": 7,
+    "max_joint_vel_deg_s": [180.0, 180.0, 180.0, 225.0, 225.0, 225.0, 225.0],
+    "max_cameras_total": 2
+  },
+  "small_region": {
+    "center": [-0.20, 0.17],
+    "size": [0.38, 0.18]
+  },
+  "bin_region": {
+    "center": [0.20, 0.17],
+    "size": [0.38, 0.18]
+  },
+  "bar_region": {
+    "center": [-0.37, 0.385],
+    "size": [0.22, 0.24]
+  },
+  "slot_region": {
+    "center": [0.37, 0.385],
+    "size": [0.22, 0.24]
+  },
+  "obstacle_region": {
+    "center": [0.0, 0.3825],
+    "size": [0.40, 0.185],
+    "pillar_radius": 0.030,
+    "pillar_height": 0.250,
+    "pillar_mass": 0.06,
+    "pillar_color": [0.92, 0.56, 0.20]
+  },
+  "bins": {
+    "centers": [[0.075, 0.17], [0.20, 0.17], [0.325, 0.17]],
+    "size": [0.100, 0.160, 0.070],
+    "wall": 0.003,
+    "mass": 0.18,
+    "color": [0.20, 0.45, 0.80],
+    "sticker_size_xy": [0.080, 0.090]
+  },
+  "bars": {
+    "count": 3,
+    "size": [0.20, 0.04, 0.02],
+    "mass": 0.08,
+    "color": [0.78, 0.58, 0.36]
+  },
+  "slots": {
+    "centers": [[0.37, 0.325], [0.37, 0.385], [0.37, 0.445]],
+    "size": [0.21, 0.05],
+    "marker_size": 0.022
+  },
+  "sampling": {
+    "copies_per_shape_color": 2,
+    "small_yaw_deg": [-180.0, 180.0],
+    "bar_yaw_deg": [-5.0, 5.0],
+    "gap": 0.005,
+    "boundary_margin": 0.004,
+    "spawn_clearance": 0.002,
+    "max_attempts_per_object": 2500,
+    "max_restarts": 150
+  },
+  "physics": {
+    "dt": 0.008333333333333333,
+    "settle_seconds": 2.0,
+    "friction": 1.2
+  },
+  "rules": {
+    "time_limit_s": 300.0
+  },
+  "spectator_cameras": {
+    "overview": {
+      "width": 1280,
+      "height": 720,
+      "focal_length": 21.0,
+      "eye": [0.0, -1.25, 1.72],
+      "target": [0.0, 0.225, 0.80]
+    },
+    "top": {
+      "width": 1280,
+      "height": 720,
+      "focal_length": 24.0,
+      "eye": [0.0, 0.225, 1.85],
+      "target": [0.0, 0.225, 0.75]
+    }
+  }
+}
