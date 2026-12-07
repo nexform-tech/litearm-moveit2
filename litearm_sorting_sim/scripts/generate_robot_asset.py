@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import copy
+import importlib
 import math
 import struct
 import sys
@@ -147,7 +148,10 @@ def _build_single_arm_urdf() -> ET.Element:
     dual_lib = str(Path(get_package_prefix("litearm_dual_arm")) / "lib" / "litearm_dual_arm")
     if dual_lib not in sys.path:
         sys.path.insert(0, dual_lib)
-    import generate_dual_arm_model as dual
+    # The generator is installed under <prefix>/lib/litearm_dual_arm, which is
+    # added to sys.path above at runtime; importlib keeps that dynamic lookup
+    # explicit and avoids a false "missing import" from static analyzers.
+    dual = importlib.import_module("generate_dual_arm_model")
 
     source = ET.parse(Path(get_package_share_directory("litearm_description")) / "urdf/litearm_description.urdf").getroot()
     mounts_path = Path(get_package_share_directory("litearm_dual_arm")) / "config/dual_arm_mounts_litegrip.yaml"
