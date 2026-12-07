@@ -333,10 +333,10 @@ for instance, so you can inspect the arm before anything is enabled.
 
 ### Real-machine D435i avoidance
 
-The D435i avoidance stack for the real arm is in `litearm_moveit_config`:
+The D435i avoidance stack for the real arm is in `litearm_obstacle_avoidance`:
 
 ```bash
-ros2 launch litearm_moveit_config litearm_real_avoidance.launch.py
+ros2 launch litearm_obstacle_avoidance litearm_real_avoidance.launch.py
 ```
 
 It starts the direct-USB control stack, MoveIt, and the RealSense driver
@@ -348,8 +348,8 @@ calibration.** It was measured for one camera and one mount. The hand-eye
 transform is a physical measurement: another robot, another camera, another
 mount, or a moved or bumped camera needs a new calibration. Reusing the same
 cell still needs a point-cloud/robot-model check. See
-[`litearm_moveit_config/README.md`](litearm_moveit_config/README.md) for the
-procedure and the launch arguments.
+[`litearm_obstacle_avoidance/README.md`](litearm_obstacle_avoidance/README.md)
+for the procedure and the launch arguments.
 
 ## Reaching the stack from another terminal
 
@@ -393,7 +393,7 @@ and [examples](https://moveit.picknik.ai/humble/doc/examples/examples.html).
 | Product | LiteArm robotic manipulator series |
 | Repository role | MoveIt 2 integration on ROS 2 |
 | ROS 2 distribution | Humble Hawksbill |
-| Status | Active — `litearm_moveit_config` and `litearm_dual_arm` available |
+| Status | Active — `litearm_moveit_config`, `litearm_dual_arm`, and `litearm_obstacle_avoidance` available |
 
 ## Packages
 
@@ -401,8 +401,7 @@ and [examples](https://moveit.picknik.ai/humble/doc/examples/examples.html).
 | --- | --- |
 | `litearm_moveit_config` | MoveIt 2 configuration for the litearm seven-axis arm: SRDF and collision matrix, KDL kinematics, joint limits derived from the firmware parameter table, the OMPL planning pipeline, `moveit_controllers`, RViz layout, launch files, and the acceptance probe |
 | `litearm_dual_arm` | MoveIt 2 integration for two LiteArms: derives a dual-arm URDF/SRDF from the single-arm description and exposes `left_arm`/`right_arm`/`both_arms` plus one shared Planning Scene from a single move_group. All left/right collision pairs stay enabled for mutual collision checking. Includes a deterministic simulation execution bridge, two action servers, acceptance probes for collision/synchronization/fail-closed behavior, a gripper-free synchronized carry task (virtual tray plus two Cartesian paths), an alternating operation task in the shared workspace, and a real-machine entry that connects two side-namespaced control stacks (plan-only by default; execution gated by authorization, estop, and calibration) |
-| `litearm_obstacle_avoidance` | Combined arm + LiteGrip description and SRDF: the gripper takes part in collision checking as the end tool, and planning parameters are reused from `litearm_moveit_config`. The gripper mounting offset is 0.0538 m, derived from `litearm_full_20261124` plus the 10.3 mm end cap that the gripper replaces; it also carries a `scene.yaml` static cell (scene_builder/scene_probe), a full-travel conservative finger envelope (10 mm margin by default, checked by margin_probe), an execution supervisor (avoid_supervisor: cancel/replan, low-speed retreat on failure, refuse motion on stale data, checked by replan_probe/safety_probe) and the dry-run acceptance scripts |
-| `litearm_d435i_perception` | Gazebo Classic simulation of a fixed external Intel RealSense D435i: the depth point cloud feeds MoveIt's Octomap (with the built-in robot self-filter), pose and joint goals are planned and executed, the remaining trajectory is re-validated against Octomap updates, and a blocked path triggers stop-and-replan; includes an optional Gazebo moving obstacle, RViz layout, and the acceptance probe |
+| `litearm_obstacle_avoidance` | The arm obstacle-avoidance package, merging the former `litearm_d435i_perception` and `litearm_obstacle_avoidance`: combined arm + LiteGrip description and SRDF, planning parameters reused from `litearm_moveit_config`, a `scene.yaml` static cell, the full-travel finger envelope, the dry-run and Gazebo Classic stacks, the execution supervisors, and the acceptance probes. It also carries the D435i perception stack (Gazebo fixed external camera, wrist-camera multi-view scan) and the real-arm eye-to-hand avoidance stack: hand-eye calibration TF, the C++ `cloud_envelope_filter` (3 cm model envelope plus flying-pixel filter), `d435i_supervisor` with stop-and-replan, and the RViz goal marker / command-line goal tool |
 
 Two notes on that list, both of which the package's own headers explain at
 length:

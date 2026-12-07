@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """d435i_supervisor.py — 相机场景下的规划 / 执行 / 重规划监督。
 
-和 litearm_obstacle_avoidance/avoid_supervisor.py 的区别
+和同包的 avoid_supervisor.py 的区别
 =======================================================
 旧 supervisor 用「world.collision_objects 变化」作为触发条件；相机链路
 的场景变化主要来自 **Octomap**（world.octomap），而且点云每帧都在刷新，

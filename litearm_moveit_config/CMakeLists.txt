@@ -9,12 +9,10 @@ install(DIRECTORY config launch rviz
 )
 
 # 现场验收探针（需要已启动的 move_group）
+# 真机 D435i 避障相关脚本已迁到 litearm_obstacle_avoidance。
 install(PROGRAMS
   scripts/moveit_probe.py
   scripts/acceptance_moveit.sh
-  scripts/camera_calibration_tf.py
-  scripts/goal_marker.py
-  scripts/goal_tool.py
   DESTINATION lib/${PROJECT_NAME}
 )
 
