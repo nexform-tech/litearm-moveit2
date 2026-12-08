@@ -15,7 +15,7 @@ def _setup_viewer_camera(viewer) -> None:
         viewer.cam.lookat[:] = [0.0, 0.225, 0.78]
         viewer.cam.distance = 1.9
         viewer.cam.azimuth = 0.0
-        viewer.cam.elevation = 35.0
+        viewer.cam.elevation = -35.0
     except Exception:
         pass
 
