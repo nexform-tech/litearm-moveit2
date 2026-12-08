@@ -14,6 +14,11 @@
   <exec_depend>python3-pil</exec_depend>
   <exec_depend>python3-opencv</exec_depend>
   <!-- MuJoCo is installed with pip (see README/requirements-mujoco.txt), not a rosdep key. -->
+  <!-- Asset regeneration is a source-tree-only tool: generate_robot_asset.py imports
+       litearm_dual_arm's model generator and reads these two description packages. -->
+  <exec_depend>litearm_dual_arm</exec_depend>
+  <exec_depend>litearm_description</exec_depend>
+  <exec_depend>litegrip_description</exec_depend>
 
   <test_depend>python3-pytest</test_depend>
 

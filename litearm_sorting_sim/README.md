@@ -175,12 +175,12 @@ The generator:
 
 | Item | Result |
 | --- | --- |
-| Small parts correctly binned | 17 / 18 |
+| Small parts correctly binned | 18 / 18 |
 | Bars in slots | 3 / 3 |
 | Inter-arm collisions / bin collisions / obstacle collisions | 0 / 0 / 0 |
 | Small parts dropped to the floor | 0 |
-| Elapsed time | 279.7 s |
-| Automatic referee total | 87 |
+| Elapsed time | 277.6 s |
+| Automatic referee total | 100 |
 | Tested environment | MuJoCo 3.17.0, Python 3.10.12, Ubuntu 22.04 |
 
 > The results above are from the MuJoCo version pinned in `requirements-mujoco.txt` (3.17.0).
@@ -192,14 +192,13 @@ The generator:
 > gripper (see `arm.py` / `task.py`). This regression is the **real motion + release 2 cm above
 > the bin opening** result.
 >
-> In this run `cylinder_blue_1` was knocked away from its detected position; the pre-bar
-> re-scan found it again and recovered it into the bin. One small part was outside the
-> referee's strict in-bin volume at scoring time, so the result is 17/18.
-> `ArmController.attach` checks the TCP-to-part distance and treats a large offset as a missed
-> grasp, skipping it instead of dragging a distant part across the table (the old behavior
-> could knock the bins away). Taking all 18 parts in a real contest would need another re-scan
-> and retry of that part; the current implementation prefers losing one part over raising a
-> bin-collision or dragging penalty.
+> In this run `cylinder_blue_1` was knocked away from its detected position; `attach` rejected
+> the grasp at a 166 mm offset from the expected pad-frame translation, and the pre-bar re-scan
+> found the part again and recovered it into the bin. `ArmController.attach` now compares the
+> TCP-to-part translation against `[0, 0, TIP_PAD_DROP]` instead of only checking its length,
+> so an off-centre grasp is skipped rather than dragged across the table. Small parts are
+> released 5 cm above the bin rim and the handover descends from 20 cm above the common zone,
+> keeping the fingers clear of the bin walls.
 >
 > The reproduction command for `seed 42 / color / prelim` is unchanged.
 

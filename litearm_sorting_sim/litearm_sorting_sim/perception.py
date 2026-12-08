@@ -105,8 +105,16 @@ def detect_parts(
             if len(top) < 15:
                 top = pts
             xy = top[:, :2].astype(np.float32)
-            # 相邻同色件在图像里可能连成一块：按像素面积拆成 1~3 个簇。
-            k = int(np.clip(round(area / 1400.0), 1, 3))
+            # 单个标准件的最大边约 64 mm（2×4 长方形）。先看整体 OBB：
+            # 如果它仍落在一个工件内，就不能按像素面积拆簇——否则一块
+            # 64×32 的长方形会被 k-means 切成两个 32×32 方块。
+            (_, _), (all_w, all_h), _ = cv2.minAreaRect(xy)
+            fits_single = (
+                max(all_w, all_h) <= 0.075
+                and min(all_w, all_h) <= 0.045
+            )
+            # 相邻同色件在图像里可能连成一块：整体超出单件尺寸时拆成 2~3 簇。
+            k = 1 if fits_single else int(np.clip(round(area / 1400.0), 2, 3))
             clusters: list[np.ndarray] = []
             if k == 1 or len(xy) < 40:
                 clusters = [xy]

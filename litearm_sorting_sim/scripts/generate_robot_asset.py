@@ -15,6 +15,17 @@
 * LiteGrip 两指的整指凸包在闭合位互相穿插，需要把碰撞换成指尖 box；
 * URDF 无法表达“相邻 link 不互碰”，生成 MJCF 时补 <contact><exclude>。
 
+源码树工具（不随包安装）
+========================
+重新生成资产需要工作区已安装：
+
+* ``litearm_dual_arm`` —— 提供 ``generate_dual_arm_model`` 与 LiteGrip 挂载配置；
+* ``litearm_description`` —— 单臂 URDF；
+* ``litegrip_description`` —— LiteGrip 的 xacro/网格；
+* ``requirements-mujoco.txt`` 里的 pip 依赖（mujoco 等）。
+
+已提交的 ``robots/litearm_litegrip/`` 资产可直接使用，普通运行不需要这些包。
+
 用法::
 
     source /opt/ros/humble/setup.bash

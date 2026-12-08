@@ -53,6 +53,26 @@ def test_finger_visual_meshes_present():
         assert any("_pad" in g.get("name", "") for g in geoms), body_name
 
 
+def test_time_budget_guard_stops_before_deadline():
+    """开始新动作前要留出完整动作预算，避免动作尾部越过 300 s 不计分。"""
+    from litearm_sorting_sim.task import (
+        SMALL_PART_TIME_BUDGET_S,
+        TASK_DEADLINE_MARGIN_S,
+        SortingTask,
+    )
+
+    task = SortingTask.__new__(SortingTask)
+
+    class FakeEnv:
+        elapsed_time_s = 0.0
+
+    task.env = FakeEnv()
+    task.env.elapsed_time_s = TASK_DEADLINE_MARGIN_S - SMALL_PART_TIME_BUDGET_S - 0.5
+    assert task._can_start(SMALL_PART_TIME_BUDGET_S)
+    task.env.elapsed_time_s = TASK_DEADLINE_MARGIN_S - SMALL_PART_TIME_BUDGET_S + 0.5
+    assert not task._can_start(SMALL_PART_TIME_BUDGET_S)
+
+
 def test_gripper_closure_tracks_part_width():
     """闭合量必须由工件宽度反算，不能比工件窄（否则闭爪会把工件顶飞）。"""
     pytest.importorskip("mujoco")
@@ -93,6 +113,30 @@ def test_mount_config_and_cameras():
         assert len(obs["robots"]["left"]["joint_pos"]) == 8
     finally:
         env.close()
+
+
+def test_sorting_task_places_seeded_part():
+    """端到端冒烟：SortingTask 真跑一次抓放，验证检测/搬运/放置链路。"""
+    pytest.importorskip("mujoco")
+    from litearm_sorting_sim.arena.mujoco_env import MujocoSortingArenaEnv
+    from litearm_sorting_sim.task import SortingTask
+
+    robot = _package_root() / "configs" / "litearm_litegrip.yaml"
+    env = MujocoSortingArenaEnv(
+        robot_config_path=str(robot), seed=42, mode="color", stage="prelim"
+    )
+    try:
+        task = SortingTask(
+            env, mode="color", stage="prelim", verbose=False,
+            max_parts=1, do_bars=False,
+        )
+        report = task.run()
+    finally:
+        env.close()
+    assert report["small_correct"] == 1
+    assert report["small_wrong_bin"] == 0
+    assert report["small_floor_drop"] == 0
+    assert report["penalties"] == 0
 
 
 def test_detection_on_default_view():

@@ -3,6 +3,10 @@ from setuptools import find_packages, setup
 
 package_name = "litearm_sorting_sim"
 
+# scripts/generate_robot_asset.py is intentionally not installed: regenerating the
+# committed robot assets needs litearm_dual_arm, litearm_description, and
+# litegrip_description, so it stays a source-tree-only tool (see package.xml).
+
 setup(
     name=package_name,
     version="0.1.0",

@@ -52,6 +52,18 @@ BAR_GRASP_WIDTH = 0.040
 # 抓取段比通用 IK 容差（5 mm / 4.6°）收紧到 3 mm / 2°，避免指垫偏到工件侧面。
 GRASP_POS_TOL = 3e-3
 GRASP_ROT_TOL = 0.035
+# 指尖抓取期望 TCP→工件中心 ≈ [0, 0, TIP_PAD_DROP]；允许 40 mm 偏差
+# （检测中心本身有 15 mm 量级的误差，搬运碰偏还会再叠加）。原先只校验
+# |offset| <= 0.10，8.2 cm 的偏心抓取也会通过并造成厘米级放置误差。
+SMALL_PART_ATTACH_TOL = 0.040
+# 长条端点抓取：0.08 m 端部力臂 + TIP_PAD_DROP，期望距离约 0.102 m。
+BAR_ATTACH_TOL = 0.115
+# 单个动作的时间预算；开始新动作前用预算检查 300 s 截止，避免尾部不计分。
+SMALL_PART_TIME_BUDGET_S = 22.0
+BAR_TIME_BUDGET_S = 30.0
+RECOVERY_TIME_BUDGET_S = 22.0
+TASK_DEADLINE_MARGIN_S = 299.0
+VIDEO_FPS = 5.0
 # 左臂虽然几何上能伸到 0/1 号盒，但跨越整个台面时末端的关节空间路径会把盒子
 # 拖走（实测 0 号盒被拖动 14 cm）。小件统一走“左臂放到公共区、右臂入盒”，
 # 只有右臂直接抓取（x >= -0.20）的工件由右臂独立完成。
@@ -102,9 +114,9 @@ class SortingTask:
         self.scored_ids: set[str] = set()
         self.attempted_ids: set[str] = set()
         self.last_failure = ""
-        self.video_writer = None
-        self.video_frames: list[np.ndarray] = []
-        self._frame_accum = 0.0
+        self.video_writer: cv2.VideoWriter | None = None
+        self._video_path: str | None = None
+        self._last_video_t = -1e9
         self._start_time = 0.0
 
     # ── 工具 ─────────────────────────────────────────────────────────
@@ -119,6 +131,8 @@ class SortingTask:
         self._sync_viewer()
         if self.show_cameras:
             self._show_cameras()
+        if self.keep_frames:
+            self._record_frame()
 
     def _show_cameras(self) -> None:
         """按 ~10 Hz 刷新双腕相机窗口（q/ESC/关闭窗口中止本次仿真）。"""
@@ -147,6 +161,13 @@ class SortingTask:
     def _settle(self, seconds: float = 0.25) -> None:
         self.arm.hold(seconds)
 
+    def _can_start(self, budget_s: float) -> bool:
+        """剩余时间是否够一个完整动作；不够就别开始，避免尾部不计分。"""
+        return (
+            self.env.elapsed_time_s + float(budget_s)
+            <= TASK_DEADLINE_MARGIN_S
+        )
+
     def _capture(self, side: str) -> dict[str, Any]:
         obs = self.env.get_observations()
         cam = obs["cameras"][f"wrist_{side}"]
@@ -154,17 +175,26 @@ class SortingTask:
         return {"rgb": cam["rgb"], "depth": cam["depth"], "K": cam["intrinsic"], "pos": pos, "R": R}
 
     def _record_frame(self, force: bool = False) -> None:
-        self._frame_accum += 0.04
-        if self.video_writer is None and not self.keep_frames:
+        """按 ``VIDEO_FPS`` 把旁观视角流式写入视频，而不是按任务项抽帧。"""
+        if not self.keep_frames or not self._video_path:
             return
-        if not force and self._frame_accum < 0.2:
+        now = float(self.env.elapsed_time_s)
+        if not force and now - self._last_video_t < 1.0 / VIDEO_FPS:
             return
-        self._frame_accum = 0.0
+        self._last_video_t = now
         img = self.env.render_spectator_views()["overview"]
-        if self.video_writer is not None:
+        if self.video_writer is None:
+            fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+            self.video_writer = cv2.VideoWriter(
+                self._video_path, fourcc, VIDEO_FPS, (img.shape[1], img.shape[0])
+            )
+        if self.video_writer is not None and self.video_writer.isOpened():
             self.video_writer.write(cv2.cvtColor(img, cv2.COLOR_RGB2BGR))
-        else:
-            self.video_frames.append(img.copy())
+
+    def close_video(self) -> None:
+        if self.video_writer is not None:
+            self.video_writer.release()
+            self.video_writer = None
 
     keep_frames = False
 
@@ -294,8 +324,10 @@ class SortingTask:
         tasks = [t for t in tasks if t.object_id in self.attempted_ids]
         self.log(f"大件前补扫：发现 {len(tasks)} 件台面遗留小件，先补拣")
         recovered = 0
+        # 238 s 是给 3 条大件预留的硬上限；同时不少于一个补拣动作的预算。
+        recovery_cutoff = min(238.0, TASK_DEADLINE_MARGIN_S - RECOVERY_TIME_BUDGET_S)
         for t in tasks:
-            if self.env.elapsed_time_s > 238.0:
+            if self.env.elapsed_time_s > recovery_cutoff:
                 self.log("补拣时间到，转去抓大件")
                 break
             side = "left" if t.x < -0.20 else "right"
@@ -318,6 +350,7 @@ class SortingTask:
         objs = [o for o in self.env.spec["objects"]
                 if o["kind"] == "small" and o["id"] not in skip]
         chosen: dict[str, PickTask] = {}
+        chosen_dist: dict[str, float] = {}
         for det in detections:
             candidates = []
             for obj in objs:
@@ -333,9 +366,11 @@ class SortingTask:
                 continue
             best_d, best_obj = pick
             best_id = best_obj["id"]
-            if best_id in chosen and chosen[best_id].color == det["color"]:
-                # 同一个工件只保留一条；若新检测更靠近则替换
-                if best_d >= 0.03:
+            prev = chosen.get(best_id)
+            if prev is not None:
+                # 同一个工件只保留离检测中心最近的一条。原先保留“第一条”，
+                # 多视角下实测会把 rectangle_* 的关联中心带偏 15–38 mm。
+                if prev.color != det["color"] or best_d >= chosen_dist[best_id]:
                     continue
             task = PickTask(
                 object_id=best_id,
@@ -349,9 +384,8 @@ class SortingTask:
                 obb_area=float(det.get("obb_area", 0.0)),
                 dist=0.0,
             )
-            old = chosen.get(best_id)
-            if old is None or best_d < 0.015:
-                chosen[best_id] = task
+            chosen[best_id] = task
+            chosen_dist[best_id] = best_d
         tasks = self._reconcile_shapes(list(chosen.values()))
         # 按离左臂基座的距离排序，先近后远
         for t in tasks:
@@ -425,10 +459,11 @@ class SortingTask:
         x_off = xs[ordinal % 3]
         y_off = ys[(ordinal // 3) % 2]
         yaw = math.pi / 2.0 if shape == "rectangle" else 0.0
-        # 只要求机械臂把工件送到盒口上方 2 cm 后松爪，让工件自由落入盒内；
-        # 不再把夹爪伸进盒里（避免指尖扫到盒壁把盒子推走）。
+        # 只要求机械臂把工件送到盒口上方松爪，让工件自由落入盒内；不再把
+        # 夹爪伸进盒里。留 5 cm 是因为指尖网格比工件中心低约 4 cm，2 cm 时
+        # 部分腕部姿态会让指尖落到盒沿以下，擦到盒壁并把盒子拖走。
         rim = self.table_z + float(self.bins["size"][2])
-        z = rim + 0.02 + height / 2.0
+        z = rim + 0.05 + height / 2.0
         return [bx + x_off, by + y_off, z], yaw
 
     def _step_arms(self, side: str, q_side, grip_side, other_q, other_grip, seconds: float) -> None:
@@ -603,9 +638,22 @@ class SortingTask:
         else:
             self.arm.step(other_q, qg, 0.07, closed, seconds=0.4)
         self._settle(0.15)
-        if not self.arm.attach(side, task.object_id):
+        if not self.arm.attach(
+            side, task.object_id,
+            expected_offset=[0.0, 0.0, TIP_PAD_DROP],
+            max_offset=SMALL_PART_ATTACH_TOL,
+        ):
             self.last_failure = "miss"
-            self.log(f"{task.object_id} 抓空（工件已被碰离检测位置），跳过")
+            T_tcp = self.arm.body_matrix(self.arm.tcp_body[side])
+            rel = np.linalg.inv(T_tcp) @ self.arm.object_pose(task.object_id)
+            err = float(np.linalg.norm(
+                rel[:3, 3] - np.array([0.0, 0.0, TIP_PAD_DROP])
+            ))
+            self.log(f"{task.object_id} 抓空（工件已被碰离检测位置，"
+                     f"偏差 {err * 1000:.1f} mm），跳过")
+            # 抬回 hover 再回停车位；留在料区会挡住下一条臂的 IK 路径。
+            self._step_arms(side, qh, 0.07, other_q, 0.07, 0.5)
+            self._step_arms(side, self.park_q[side], 0.07, other_q, 0.07, 0.8)
             return False
         self._log_attach(side)
         self._settle(0.10)
@@ -629,14 +677,16 @@ class SortingTask:
         transfer_yaw = math.pi / 2.0 if task.shape == "rectangle" else 0.0
         T_obj_transfer = self._object_matrix(transfer_center, transfer_yaw)
         T_tcp_left = T_obj_transfer @ np.linalg.inv(self.arm.attached.relative)
-        q_left = self.arm.solve_pose("left", "left_gripper_tcp_link",
-                                     T_tcp_left[:3, 3], T_tcp_left[:3, :3],
-                                     left_qh, tries=70, allow=allow)
+        q_left = self.arm.solve_pose_path(
+            "left", "left_gripper_tcp_link",
+            T_tcp_left[:3, 3], T_tcp_left[:3, :3],
+            left_qh, tries=70, allow=allow,
+        )
         if q_left is None:
             # 极端偏心抓取会让补偿后的 TCP 不可达；退回“TCP 在工件正上方”的
             # 标称放置，工件会带少量偏心落在公共区，右臂按估计位姿去抓。
             left_tcp_nom = transfer_center + np.array([0.0, 0.0, TIP_PAD_DROP])
-            q_left = self.arm.solve_pose(
+            q_left = self.arm.solve_pose_path(
                 "left", "left_gripper_tcp_link", left_tcp_nom,
                 top_down_rotation([1.0, 0.0]), left_qh, tries=70, allow=allow,
             )
@@ -644,15 +694,16 @@ class SortingTask:
             self.log(f"{task.object_id} 左臂公共区放置 IK 失败")
             self.arm.release()
             return False
-        # 先到公共区上方 12 cm，再竖直下降放置。公共区紧挨收纳盒后壁，
-        # 若带件横向低空掠过会擦到盒壁把盒子推走。
+        # 先到公共区上方 20 cm，再竖直下降放置。公共区紧挨收纳盒后壁；
+        # 12 cm 时携带的工件/指尖仍可能低空掠过盒沿，实测会把 0/1 号盒
+        # 推出 1.6 cm。抬到盒沿以上再横移。
         T_tcp_pre = T_tcp_left.copy()
-        T_tcp_pre[2, 3] += 0.12
+        T_tcp_pre[2, 3] += 0.20
         q_pre = self.arm.solve_pose_path(
             "left", "left_gripper_tcp_link", T_tcp_pre[:3, 3], T_tcp_pre[:3, :3],
             left_qh, tries=60, allow=allow,
         )
-        if q_pre is not None:
+        if q_pre is not None and self.arm.path_clear("left", q_pre, q_left, allow=allow):
             self.arm.step(q_pre, other_q, hold_grip, 0.07, seconds=1.0)
             self.arm.step(q_left, other_q, hold_grip, 0.07, seconds=0.6)
         else:
@@ -762,9 +813,15 @@ class SortingTask:
         self.arm.step(self.park_q["left"], qrg, 0.07, closed, seconds=0.4)
         self._log_part(task, "right_closed")
         self._settle(0.15)
-        if not self.arm.attach("right", task.object_id):
+        if not self.arm.attach(
+            "right", task.object_id,
+            expected_offset=[0.0, 0.0, TIP_PAD_DROP],
+            max_offset=SMALL_PART_ATTACH_TOL,
+        ):
             self.last_failure = "miss"
             self.log(f"{task.object_id} 右臂公共区抓空，跳过")
+            self.arm.step(self.park_q["left"], qrh, 0.07, 0.07, seconds=0.5)
+            self.arm.step(self.park_q["left"], self.park_q["right"], 0.07, 0.07, seconds=0.8)
             return False
         self._log_attach("right")
         self._settle(0.10)
@@ -818,8 +875,10 @@ class SortingTask:
         # 先闭合左爪，再挂接
         self.arm.step(qg, self.park_q["right"], closed, 0.07, seconds=0.6)
         self._settle(0.15)
-        if not self.arm.attach("left", bar["object_id"], max_offset=0.16):
+        if not self.arm.attach("left", bar["object_id"], max_offset=BAR_ATTACH_TOL):
             self.log("大件抓空（长条已被碰离检测位置）")
+            self.arm.step(qh, self.park_q["right"], 0.07, 0.07, seconds=0.6)
+            self.arm.step(self.park_q["left"], self.park_q["right"], 0.07, 0.07, seconds=0.8)
             return False
         self._settle(0.10)
         self.arm.step(qh, self.park_q["right"], closed, 0.07, seconds=0.8)
@@ -923,6 +982,10 @@ class SortingTask:
         self._start_time = self.env.elapsed_time_s
         if video_path:
             self.keep_frames = True
+            self._video_path = video_path
+            # 没有 viewer/cameras 时也要在每个仿真步回调，才能按帧率录像。
+            if self.arm.on_step is None:
+                self.arm.on_step = self._on_step
         self.scan_parts()
         self.scan_bins()
         self.scan_bars()
@@ -934,8 +997,8 @@ class SortingTask:
 
         # 小件：左右分工，顺序执行
         for ordinal, task in enumerate(self.parts):
-            if self.env.elapsed_time_s > 285.0:
-                self.log("接近 300 s，停止新动作")
+            if not self._can_start(SMALL_PART_TIME_BUDGET_S):
+                self.log("剩余时间不足一个抓放周期，停止新动作")
                 break
             side = "left" if task.x < -0.20 else "right"
             self.log(f"小件 {task.object_id} {task.color}/{task.shape} -> {side}")
@@ -949,18 +1012,12 @@ class SortingTask:
         self.rescan_table_and_recover()
         # 大件交接
         for _ in range(3 if self.do_bars else 0):
-            if self.env.elapsed_time_s > 285.0:
+            if not self._can_start(BAR_TIME_BUDGET_S):
                 break
             if not self.bars:
                 break
             self._pick_bar()
             self._record_frame()
-        if video_path and self.video_frames:
-            fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-            first = self.video_frames[0]
-            writer = cv2.VideoWriter(video_path, fourcc, 5.0, (first.shape[1], first.shape[0]))
-            for frame in self.video_frames:
-                writer.write(cv2.cvtColor(frame, cv2.COLOR_RGB2BGR))
-            writer.release()
+        self.close_video()
         report = self.env.evaluate(handover_verified_bars=self.bar_ids)
         return report

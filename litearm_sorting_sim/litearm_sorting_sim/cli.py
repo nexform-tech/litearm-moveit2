@@ -102,8 +102,13 @@ def main(argv: list[str] | None = None) -> int:
             print("[viewer/cameras] 窗口已关闭，按当前状态结算。", flush=True)
             report = env.evaluate(handover_verified_bars=task.bar_ids)
     finally:
-        # 先关离屏 Renderer，再关查看器：两者共用 MuJoCo 的 GL 上下文，
-        # 反过来会在解释器退出时出现 GL 上下文的段错误。
+        # 先关视频写入器和离屏 Renderer，再关查看器：查看器与 Renderer 共用
+        # MuJoCo 的 GL 上下文，反过来会在解释器退出时出现 GL 上下文的段错误。
+        if task is not None:
+            try:
+                task.close_video()
+            except Exception:
+                pass
         env.close()
         if viewer is not None:
             try:

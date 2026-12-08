@@ -357,20 +357,6 @@ class ArmController:
         return None
 
     # ── 碰撞检查 ─────────────────────────────────────────────────────
-    def contacts_bad(self, q_side: np.ndarray, allow: Iterable[str] = ()) -> list[tuple[str, str]]:
-        """把某臂放到 q，检查其与环境/另一臂的非预期接触。
-
-        ``allow`` 里的 body 名（目标工件）不参与判定；固定安装座与 base_link
-        的接触、world 地面也不参与。
-        """
-        allow = set(allow)
-        side = None
-        # Determine side from the caller-provided q length is ambiguous; use the
-        # qadr mapping that matches the values.  We accept only the left/right
-        # arrays, so infer by comparing to current q is unreliable.  The caller
-        # passes the side through ``_contacts_bad``.
-        raise RuntimeError("internal: use contacts_bad_for(side, q, allow)")
-
     def contacts_bad_for(self, side: str, q_side: np.ndarray, allow: Iterable[str] = ()) -> list[tuple[str, str]]:
         allow = set(allow)
         d = self.ik_data
@@ -416,9 +402,8 @@ class ArmController:
                 continue
             if pair[0].startswith("right_") and pair[1].startswith("right_"):
                 continue
-            # 标准裁判只统计双臂互撞、撞盒/撞障碍物；小件/长条件的接触不扣分。
-            # 任务级夹持下把它们当作可穿过/可碰倒的道具，避免在密集料区里
-            # 因为凸包碰撞体过估而完全抓不到。
+            # 目标工件已在上面单独处理。非目标小件/长条仍按任务级道具处理：
+            # 它们的碰撞体是凸包且料区很密，逐点复核会把所有接近路径都判碰撞。
             if any(name.startswith(("square_", "rectangle_", "cylinder_", "bar_")) for name in pair):
                 continue
             if any(name.startswith(("left_", "right_")) for name in pair):
@@ -575,6 +560,7 @@ class ArmController:
         *,
         at_pad: bool = False,
         max_offset: float | None = 0.10,
+        expected_offset: Sequence[float] | None = None,
     ) -> bool:
         """把工件刚性挂到 TCP。
 
@@ -584,6 +570,10 @@ class ArmController:
         ``max_offset`` 是允许的 TCP→工件距离上限。密集料区里工件可能被之前的
         动作碰走，此时按视觉位置去抓会“抓空”，若不校验就会把 20 cm 外的工件
         拖过整个台面（实测会撞飞收纳盒）。超过上限时返回 False 并且不挂接。
+
+        ``expected_offset`` 给出期望的 TCP→工件平移（TCP 坐标系）。指尖抓取时
+        期望值约为 ``[0, 0, TIP_PAD_DROP]``；用 ``|actual - expected|`` 判定比
+        只看距离更严格，能拒绝“深度对了但横向偏了”或高度错的抓取。
         """
         T_tcp = self.body_matrix(self.tcp_body[side])
         T_obj = self.object_pose(object_id)
@@ -592,9 +582,15 @@ class ArmController:
             T_des[:3, 3] = T_tcp[:3, 3] + T_tcp[:3, :3] @ np.array([0.0, 0.0, -0.0075])
             T_obj = T_des
         relative = np.linalg.inv(T_tcp) @ T_obj
-        if max_offset is not None and float(np.linalg.norm(relative[:3, 3])) > max_offset:
-            self.attached = None
-            return False
+        if max_offset is not None:
+            reference = (
+                np.zeros(3)
+                if expected_offset is None
+                else np.asarray(expected_offset, dtype=float)
+            )
+            if float(np.linalg.norm(relative[:3, 3] - reference)) > max_offset:
+                self.attached = None
+                return False
         self.attached = Attachment(object_id=object_id, side=side, relative=relative)
         self.sync_attachment()
         return True
