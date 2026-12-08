@@ -4,8 +4,10 @@ MoveIt 2 integration on ROS 2 for the **LiteArm robotic manipulator series**.
 
 **English** · [简体中文](README.zh-CN.md)
 
-> **Status:** the `litearm_moveit_config` package has landed. It has no automated
-> test suite yet; the acceptance probe in the quickstart is what checks it.
+> **Status:** `litearm_moveit_config`, `litearm_dual_arm`,
+> `litearm_obstacle_avoidance` and `litearm_sorting_sim` have landed.
+> `litearm_moveit_config` has no automated test suite; its acceptance probe is
+> what checks it. `litearm_dual_arm` and `litearm_sorting_sim` ship pytest suites.
 
 ## Quickstart
 
@@ -28,6 +30,9 @@ launch. Pick the track that matches your machine — both end at the same comman
 | Disk | about 8 GB for the container track, about 4 GB for the host track |
 | Display | optional — RViz needs one, the acceptance probe does not |
 | Arm | optional — the planning demo runs with no arm attached |
+| Gazebo Classic | optional — the `litearm_obstacle_avoidance` simulation |
+| MuJoCo | optional — `litearm_sorting_sim` and the dual-arm MuJoCo handover task |
+| RealSense | optional — the real-camera avoidance stack |
 
 ### The workspace layout
 
@@ -40,7 +45,8 @@ the workspace root:
 │   ├── litearm-cpp/
 │   ├── litearm-description/
 │   ├── litearm-moveit2/
-│   └── litearm-ros2-control/
+│   ├── litearm-ros2-control/
+│   └── litegrip-description/
 ├── build/             <- colcon output; never edit, never commit
 ├── install/
 └── log/
@@ -53,19 +59,28 @@ after which every `source install/setup.bash` resolves to the wrong prefix.
 
 ### What goes in `src/`
 
-Four repositories. All four are needed even for the planning demo:
+Five repositories. The first four are needed even for the planning demo; the
+fifth is for the dual-arm, avoidance and sorting packages.
 
 | Cloned into `src/` | Package it provides | Why it is needed |
 | --- | --- | --- |
-| `litearm-moveit2` | `litearm_moveit_config` | this repository: the SRDF, the planning pipeline, the controller mapping and the launch files |
+| `litearm-moveit2` | the packages in this repository | this repository: the SRDF, the planning pipeline, the controller mapping and the launch files, plus the dual-arm, avoidance and sorting packages |
 | `litearm-description` | `litearm_description` | the URDF and the meshes; the package sits at `SE/litearm_description` |
 | `litearm-ros2-control` | `litearm_ros2_control` | the ros2_control plugin, and the URDF entry point that includes it |
 | `litearm-cpp` | none — plain CMake, no `package.xml` | the SDK the plugin links against |
+| `litegrip-description` | `litegrip_description` | the LiteGrip gripper description, included by the combined arm + gripper models |
 
 That the planning demo needs the ros2_control package surprises people: the URDF
 this package launches is a thin wrapper that includes
 `$(find litearm_ros2_control)/urdf/litearm.urdf.xacro`. Without that package the
 description does not resolve and RViz loads an empty robot.
+
+`litegrip_description` is an `exec_depend` of `litearm_dual_arm`,
+`litearm_obstacle_avoidance` and `litearm_sorting_sim`, and the combined arm +
+gripper xacro in `litearm_obstacle_avoidance` includes it by name. `colcon build`
+still succeeds without it — a missing `exec_depend` is not a build error — but
+any launch that includes it fails when xacro resolves
+`$(find litegrip_description)`.
 
 ## Quickstart with Docker
 
@@ -99,6 +114,30 @@ Two things in that list are deliberate:
 
 This takes a few minutes and produces an image of about 5.6 GB.
 
+**For the feature packages**, extend that image with the simulation and camera
+dependencies:
+
+```bash
+docker build -t litearm-moveit:humble-sim - <<'EOF'
+FROM litearm-moveit:humble
+RUN apt-get update && apt-get install -y \
+      ros-humble-gazebo-ros-pkgs \
+      ros-humble-gazebo-ros2-control \
+      ros-humble-gazebo-plugins \
+      ros-humble-realsense2-camera \
+      python3-opencv \
+      python3-pip \
+ && rm -rf /var/lib/apt/lists/*
+RUN /usr/bin/python3 -m pip install "mujoco==3.17.0" numpy scipy pyyaml pillow
+EOF
+```
+
+Use `litearm-moveit:humble-sim` in place of `litearm-moveit:humble` for the
+commands below when you run `litearm_obstacle_avoidance` or
+`litearm_sorting_sim`. Gazebo is only for the avoidance simulation, RealSense
+only for the real D435i stack, and MuJoCo only for the sorting line and the
+dual-arm handover task.
+
 ### 2. Create the workspace and clone the packages (on the host)
 
 Clone on the host, not inside the container: the workspace is a bind mount, so it
@@ -111,9 +150,10 @@ git clone https://github.com/nexform-tech/litearm-cpp.git
 git clone https://github.com/nexform-tech/litearm-description.git
 git clone https://github.com/nexform-tech/litearm-moveit2.git
 git clone https://github.com/nexform-tech/litearm-ros2-control.git
+git clone https://github.com/nexform-tech/litegrip-description.git
 ```
 
-The four packages are described [above](#what-goes-in-src).
+The five repositories are described [above](#what-goes-in-src).
 
 ### 3. Build the workspace in the container
 
@@ -212,6 +252,20 @@ sudo apt install ros-humble-moveit \
 metapackage does not depend on it, and `litearm_moveit.launch.py` imports
 `MoveItConfigsBuilder` from it.
 
+The feature packages add these on top of the base install:
+
+```bash
+sudo apt install ros-humble-gazebo-ros-pkgs \
+  ros-humble-gazebo-ros2-control \
+  ros-humble-gazebo-plugins \
+  ros-humble-realsense2-camera \
+  python3-opencv
+/usr/bin/python3 -m pip install "mujoco==3.17.0" numpy scipy pyyaml pillow
+```
+
+Only the simulation and real-camera stacks need them: Gazebo and RealSense for
+`litearm_obstacle_avoidance`, MuJoCo and OpenCV for `litearm_sorting_sim`.
+
 **`colcon` is not in Ubuntu's own repositories.** On jammy,
 `sudo apt install colcon` fails with `E: Unable to locate package colcon` and
 `sudo apt install python3-colcon-common-extensions` fails the same way — colcon
@@ -233,9 +287,10 @@ git clone https://github.com/nexform-tech/litearm-cpp.git
 git clone https://github.com/nexform-tech/litearm-description.git
 git clone https://github.com/nexform-tech/litearm-moveit2.git
 git clone https://github.com/nexform-tech/litearm-ros2-control.git
+git clone https://github.com/nexform-tech/litegrip-description.git
 ```
 
-The four packages are described [above](#what-goes-in-src).
+The five repositories are described [above](#what-goes-in-src).
 
 ### 3. Build the workspace
 
@@ -351,10 +406,42 @@ cell still needs a point-cloud/robot-model check. See
 [`litearm_obstacle_avoidance/README.md`](litearm_obstacle_avoidance/README.md)
 for the procedure and the launch arguments.
 
+## Simulation stacks
+
+The three feature packages have entry points that need no arm. Build the
+workspace first, source it, and run one of these from `~/litearm_ws`:
+
+| Package | Command | What you get |
+| --- | --- | --- |
+| `litearm_dual_arm` | `ros2 launch litearm_dual_arm dual_arm_sim.launch.py` | two arms in one move_group with `left_arm`/`right_arm`/`both_arms`, a shared Planning Scene, and deterministic simulated execution |
+| `litearm_obstacle_avoidance` | `ros2 launch litearm_obstacle_avoidance obstacle_fake.launch.py` | the arm + LiteGrip model on mock hardware, with the static cell and RViz |
+| `litearm_obstacle_avoidance` | `ros2 launch litearm_obstacle_avoidance obstacle_gazebo.launch.py` | the same stack under Gazebo Classic physics |
+| `litearm_sorting_sim` | `ros2 run litearm_sorting_sim run_sorting_demo --mode color --stage prelim` | the two-arm MuJoCo sorting line and its 300 s referee |
+
+The dual-arm simulation is not Gazebo: it validates the execution chain,
+timestamps, synchronization and failure propagation, not contact physics. Add
+`task:=carry` or `task:=alternating` to run the built-in collaboration tasks,
+and `execute:=false` to plan without executing. The real dual-arm entry
+(`dual_arm_real.launch.py`) needs two side-namespaced control stacks and is
+plan-only by default.
+
+The sorting demo runs offscreen by default. Add `--viewer` for the live MuJoCo
+window or `--video out.mp4` to record without a display; `--show-cameras` opens
+the wrist-camera windows. `ros2 run litearm_sorting_sim check_sorting_mount`
+checks the mount and the wrist cameras before a run.
+
+Each package's README has the full argument list, probe commands and calibration
+notes:
+
+- [`litearm_dual_arm/README.md`](litearm_dual_arm/README.md)
+- [`litearm_obstacle_avoidance/README.md`](litearm_obstacle_avoidance/README.md)
+- [`litearm_sorting_sim/README.md`](litearm_sorting_sim/README.md)
+
 ## Reaching the stack from another terminal
 
-Both launch files pin the ROS domain to 42 and enable localhost-only discovery,
-so nothing in a plain shell sees the stack until it exports the same settings:
+The MoveIt launch files pin the ROS domain to 42 and enable localhost-only
+discovery, so nothing in a plain shell sees the stack until it exports the same
+settings:
 
 ```bash
 export ROS_DOMAIN_ID=42; export ROS_LOCALHOST_ONLY=1
@@ -381,7 +468,7 @@ MoveIt 2 tutorials, Humble edition — the distribution this stack targets:
 | [Kinematics Configuration](https://moveit.picknik.ai/humble/doc/examples/kinematics_configuration/kinematics_configuration_tutorial.html) | `config/kinematics.yaml`, the IK solver and its budget |
 | [Low Level Controllers](https://moveit.picknik.ai/humble/doc/examples/controller_configuration/controller_configuration_tutorial.html) | how MoveIt hands a trajectory to ros2_control — what `config/moveit_controllers.yaml` implements |
 | [Move Group C++ Interface](https://moveit.picknik.ai/humble/doc/examples/move_group_interface/move_group_interface_tutorial.html) | planning and executing from your own node instead of RViz |
-| [MoveIt Task Constructor](https://moveit.picknik.ai/humble/doc/examples/moveit_task_constructor/moveit_task_constructor_tutorial.html) | multi-stage tasks such as pick and place, the direction `litearm_manipulation` takes |
+| [MoveIt Task Constructor](https://moveit.picknik.ai/humble/doc/examples/moveit_task_constructor/moveit_task_constructor_tutorial.html) | multi-stage tasks such as pick and place, the direction `litearm_dual_arm` and `litearm_sorting_sim` take |
 
 Full indexes: [tutorials](https://moveit.picknik.ai/humble/doc/tutorials/tutorials.html)
 and [examples](https://moveit.picknik.ai/humble/doc/examples/examples.html).
@@ -393,7 +480,7 @@ and [examples](https://moveit.picknik.ai/humble/doc/examples/examples.html).
 | Product | LiteArm robotic manipulator series |
 | Repository role | MoveIt 2 integration on ROS 2 |
 | ROS 2 distribution | Humble Hawksbill |
-| Status | Active — `litearm_moveit_config`, `litearm_dual_arm`, and `litearm_obstacle_avoidance` available |
+| Status | Active — `litearm_moveit_config`, `litearm_dual_arm`, `litearm_obstacle_avoidance`, and `litearm_sorting_sim` available |
 
 ## Packages
 
@@ -442,6 +529,8 @@ supposed to avoid.
 | --- | --- |
 | [litearm-python](https://github.com/nexform-tech/litearm-python) | Python SDK |
 | [litearm-cpp](https://github.com/nexform-tech/litearm-cpp) | C++ SDK |
+| [litegrip-description](https://github.com/nexform-tech/litegrip-description) | LiteGrip gripper description |
+| [litegrip-python](https://github.com/nexform-tech/litegrip-python) | LiteGrip Python SDK |
 | [litearm-docs](https://github.com/nexform-tech/litearm-docs) | Product documentation |
 | [litearm-ros2](https://github.com/nexform-tech/litearm-ros2) | ROS 2 driver |
 
