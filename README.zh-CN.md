@@ -4,8 +4,9 @@
 
 [English](README.md) · **简体中文**
 
-> **状态：** `litearm_moveit_config` 包已落地。目前还没有自动化测试；快速上手里的
-> 验收探针就是它的检查手段。
+> **状态：** `litearm_moveit_config`、`litearm_dual_arm`、`litearm_obstacle_avoidance`
+> 和 `litearm_sorting_sim` 已落地。`litearm_moveit_config` 没有自动化测试；快速上手里的
+> 验收探针就是它的检查手段。`litearm_dual_arm` 与 `litearm_sorting_sim` 带 pytest 测试。
 
 ## 快速上手
 
@@ -27,6 +28,9 @@
 | 磁盘 | 容器路线约 8 GB，宿主机路线约 4 GB |
 | 显示 | 可选 —— RViz 需要，验收探针不需要 |
 | 机械臂 | 可选 —— 只规划不动的演示不需要真机 |
+| Gazebo Classic | 可选 —— `litearm_obstacle_avoidance` 的仿真 |
+| MuJoCo | 可选 —— `litearm_sorting_sim` 与双臂 MuJoCo 搬运任务 |
+| RealSense | 可选 —— 真机相机避障栈 |
 
 ### 工作区布局
 
@@ -38,7 +42,8 @@
 │   ├── litearm-cpp/
 │   ├── litearm-description/
 │   ├── litearm-moveit2/
-│   └── litearm-ros2-control/
+│   ├── litearm-ros2-control/
+│   └── litegrip-description/
 ├── build/             <- colcon 产物；不要手改，不要提交
 ├── install/
 └── log/
@@ -50,18 +55,24 @@
 
 ### `src/` 里放什么
 
-四个仓库。**即使是只规划不动的演示，四个也都要**：
+五个仓库。前四个即使是只规划不动的演示也都要；第五个用于双臂、避障和分拣包。
 
 | 克隆到 `src/` | 提供的包 | 为什么需要 |
 | --- | --- | --- |
-| `litearm-moveit2` | `litearm_moveit_config` | 本仓库：SRDF、规划流水线、控制器映射与 launch 文件 |
+| `litearm-moveit2` | 本仓库的各包 | 本仓库：SRDF、规划流水线、控制器映射与 launch 文件，以及双臂、避障、分拣包 |
 | `litearm-description` | `litearm_description` | URDF 与网格；包位于 `SE/litearm_description` |
 | `litearm-ros2-control` | `litearm_ros2_control` | ros2_control 插件，以及 include 它的那个 URDF 入口 |
 | `litearm-cpp` | 无 —— 纯 CMake，没有 `package.xml` | 插件链接的 SDK |
+| `litegrip-description` | `litegrip_description` | LiteGrip 夹爪描述（URDF/xacro、网格、控制配置），组合模型会 include 它 |
 
 规划演示也需要 ros2_control 这个包，这一点容易让人意外：本包 launch 的 URDF 只是一层
 瘦包装，它 include 的是 `$(find litearm_ros2_control)/urdf/litearm.urdf.xacro`。
 没有那个包，描述解析不出来，RViz 会加载出一个空机器人。
+
+`litegrip_description` 是 `litearm_dual_arm`、`litearm_obstacle_avoidance` 和
+`litearm_sorting_sim` 的 `exec_depend`，`litearm_obstacle_avoidance` 里机械臂 + 夹爪的
+组合 xacro 还按名字 include 它。缺了它 `colcon build` 仍会成功 —— `exec_depend` 缺失不是
+构建错误 —— 但 include 它的 launch 会在 xacro 解析 `$(find litegrip_description)` 时失败。
 
 ## 用容器快速上手
 
@@ -95,6 +106,27 @@ EOF
 
 构建要几分钟，产出的镜像约 5.6 GB。
 
+**要跑功能包**，在这个镜像上追加仿真和相机依赖：
+
+```bash
+docker build -t litearm-moveit:humble-sim - <<'EOF'
+FROM litearm-moveit:humble
+RUN apt-get update && apt-get install -y \
+      ros-humble-gazebo-ros-pkgs \
+      ros-humble-gazebo-ros2-control \
+      ros-humble-gazebo-plugins \
+      ros-humble-realsense2-camera \
+      python3-opencv \
+      python3-pip \
+ && rm -rf /var/lib/apt/lists/*
+RUN /usr/bin/python3 -m pip install "mujoco==3.17.0" numpy scipy pyyaml pillow
+EOF
+```
+
+跑 `litearm_obstacle_avoidance` 或 `litearm_sorting_sim` 时，把下面命令里的
+`litearm-moveit:humble` 换成 `litearm-moveit:humble-sim`。Gazebo 只用于避障仿真，
+RealSense 只用于真机 D435i 栈，MuJoCo 只用于分拣线和双臂搬运任务。
+
 ### 2. 建工作区并克隆各包（在宿主机上）
 
 在**宿主机**上克隆，不在容器里：工作区是 bind mount，所以它能活过容器的 `--rm`，
@@ -107,9 +139,10 @@ git clone https://github.com/nexform-tech/litearm-cpp.git
 git clone https://github.com/nexform-tech/litearm-description.git
 git clone https://github.com/nexform-tech/litearm-moveit2.git
 git clone https://github.com/nexform-tech/litearm-ros2-control.git
+git clone https://github.com/nexform-tech/litegrip-description.git
 ```
 
-四个包各自的用途见[上面](#src-里放什么)。
+五个仓库各自的用途见[上面](#src-里放什么)。
 
 ### 3. 在容器里编译工作区
 
@@ -202,6 +235,20 @@ sudo apt install ros-humble-moveit \
 `ros-humble-moveit-configs-utils` 要单独写，是因为 `ros-humble-moveit` 元包并不依赖
 它，而 `litearm_moveit.launch.py` 从它里面 import `MoveItConfigsBuilder`。
 
+功能包还要在这些基础上追加：
+
+```bash
+sudo apt install ros-humble-gazebo-ros-pkgs \
+  ros-humble-gazebo-ros2-control \
+  ros-humble-gazebo-plugins \
+  ros-humble-realsense2-camera \
+  python3-opencv
+/usr/bin/python3 -m pip install "mujoco==3.17.0" numpy scipy pyyaml pillow
+```
+
+只有仿真和真机相机栈需要它们：Gazebo 与 RealSense 用于
+`litearm_obstacle_avoidance`，MuJoCo 与 OpenCV 用于 `litearm_sorting_sim`。
+
 **`colcon` 不在 Ubuntu 自己的软件源里。** 在 jammy 上，`sudo apt install colcon` 会报
 `E: 无法定位软件包 colcon`，`sudo apt install python3-colcon-common-extensions` 同样
 报错 —— colcon 由 ROS 2 的 apt 源提供，而把它拉进来的是 `ros-dev-tools` 这个包。
@@ -222,9 +269,10 @@ git clone https://github.com/nexform-tech/litearm-cpp.git
 git clone https://github.com/nexform-tech/litearm-description.git
 git clone https://github.com/nexform-tech/litearm-moveit2.git
 git clone https://github.com/nexform-tech/litearm-ros2-control.git
+git clone https://github.com/nexform-tech/litegrip-description.git
 ```
 
-四个包各自的用途见[上面](#src-里放什么)。
+五个仓库各自的用途见[上面](#src-里放什么)。
 
 ### 3. 编译工作区
 
@@ -328,9 +376,34 @@ ros2 launch litearm_obstacle_avoidance litearm_real_avoidance.launch.py
 流程和 launch 参数见
 [`litearm_obstacle_avoidance/README.zh-CN.md`](litearm_obstacle_avoidance/README.zh-CN.md)。
 
+## 仿真栈
+
+三个功能包都有不需要真机的入口。先编译并 source 工作区，然后在 `~/litearm_ws` 下选一条：
+
+| 包 | 命令 | 你会得到 |
+| --- | --- | --- |
+| `litearm_dual_arm` | `ros2 launch litearm_dual_arm dual_arm_sim.launch.py` | 一个 move_group 里的双臂，`left_arm`/`right_arm`/`both_arms` 三个组、共享 Planning Scene，以及确定性仿真执行 |
+| `litearm_obstacle_avoidance` | `ros2 launch litearm_obstacle_avoidance obstacle_fake.launch.py` | 假硬件上的机械臂 + LiteGrip 模型，带静态工位和 RViz |
+| `litearm_obstacle_avoidance` | `ros2 launch litearm_obstacle_avoidance obstacle_gazebo.launch.py` | 同一套栈跑在 Gazebo Classic 物理引擎下 |
+| `litearm_sorting_sim` | `ros2 run litearm_sorting_sim run_sorting_demo --mode color --stage prelim` | 双臂 MuJoCo 分拣线与 300 s 裁判 |
+
+双臂仿真不是 Gazebo：它验证执行链路、时间戳、同步和失败传播，不验证接触物理。
+加 `task:=carry` 或 `task:=alternating` 跑内置协作任务，加 `execute:=false` 只规划不执行。
+真机双臂入口（`dual_arm_real.launch.py`）需要两套 side 命名空间的控制栈，默认只规划。
+
+分拣演示默认离屏运行。加 `--viewer` 打开 MuJoCo 实时窗口，加 `--video out.mp4` 在无显示
+环境下录制，加 `--show-cameras` 打开腕相机窗口。跑之前可以用
+`ros2 run litearm_sorting_sim check_sorting_mount` 检查挂载与双腕相机。
+
+完整参数、探针命令和标定说明在各自的 README 里：
+
+- [`litearm_dual_arm/README.zh-CN.md`](litearm_dual_arm/README.zh-CN.md)
+- [`litearm_obstacle_avoidance/README.zh-CN.md`](litearm_obstacle_avoidance/README.zh-CN.md)
+- [`litearm_sorting_sim/README.zh-CN.md`](litearm_sorting_sim/README.zh-CN.md)
+
 ## 从另一个终端连上这套栈
 
-两个 launch 都把 ROS 域钉在 42 并开启仅本机发现，因此默认终端里什么都看不到，需要先
+MoveIt 的 launch 都把 ROS 域钉在 42 并开启仅本机发现，因此默认终端里什么都看不到，需要先
 导出同样的变量：
 
 ```bash
@@ -356,7 +429,7 @@ export ROS_DOMAIN_ID=42; export ROS_LOCALHOST_ONLY=1
 | [Kinematics Configuration](https://moveit.picknik.ai/humble/doc/examples/kinematics_configuration/kinematics_configuration_tutorial.html) | `config/kinematics.yaml`，IK 求解器的选择与预算 |
 | [Low Level Controllers](https://moveit.picknik.ai/humble/doc/examples/controller_configuration/controller_configuration_tutorial.html) | MoveIt 如何把轨迹交给 ros2_control —— `config/moveit_controllers.yaml` 实现的正是它 |
 | [Move Group C++ Interface](https://moveit.picknik.ai/humble/doc/examples/move_group_interface/move_group_interface_tutorial.html) | 不经过 RViz，在自己的节点里规划并执行 |
-| [MoveIt Task Constructor](https://moveit.picknik.ai/humble/doc/examples/moveit_task_constructor/moveit_task_constructor_tutorial.html) | 多阶段任务（如抓取放置），也就是 `litearm_manipulation` 的方向 |
+| [MoveIt Task Constructor](https://moveit.picknik.ai/humble/doc/examples/moveit_task_constructor/moveit_task_constructor_tutorial.html) | 多阶段任务（如抓取放置），也就是 `litearm_dual_arm` 和 `litearm_sorting_sim` 的方向 |
 
 教程总览：[tutorials](https://moveit.picknik.ai/humble/doc/tutorials/tutorials.html)；
 示例总览：[examples](https://moveit.picknik.ai/humble/doc/examples/examples.html)。
@@ -368,7 +441,7 @@ export ROS_DOMAIN_ID=42; export ROS_LOCALHOST_ONLY=1
 | 产品 | LiteArm 机械臂系列 |
 | 本仓库定位 | ROS 2 上的 MoveIt 2 集成 |
 | ROS 2 发行版 | Humble Hawksbill |
-| 状态 | 活跃 —— `litearm_moveit_config`、`litearm_dual_arm`、`litearm_obstacle_avoidance` 可用 |
+| 状态 | 活跃 —— `litearm_moveit_config`、`litearm_dual_arm`、`litearm_obstacle_avoidance`、`litearm_sorting_sim` 可用 |
 
 ## 包内容
 
@@ -411,6 +484,8 @@ export ROS_DOMAIN_ID=42; export ROS_LOCALHOST_ONLY=1
 | --- | --- |
 | [litearm-python](https://github.com/nexform-tech/litearm-python) | Python SDK |
 | [litearm-cpp](https://github.com/nexform-tech/litearm-cpp) | C++ SDK |
+| [litegrip-description](https://github.com/nexform-tech/litegrip-description) | LiteGrip 夹爪描述 |
+| [litegrip-python](https://github.com/nexform-tech/litegrip-python) | LiteGrip Python SDK |
 | [litearm-docs](https://github.com/nexform-tech/litearm-docs) | 产品文档 |
 | [litearm-ros2](https://github.com/nexform-tech/litearm-ros2) | ROS 2 驱动 |
 
