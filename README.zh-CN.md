@@ -377,6 +377,7 @@ export ROS_DOMAIN_ID=42; export ROS_LOCALHOST_ONLY=1
 | `litearm_moveit_config` | litearm 七轴臂的 MoveIt 2 配置：SRDF 与碰撞矩阵、KDL 运动学、由固件参数表派生的关节限位、OMPL 规划流水线、`moveit_controllers`、RViz 布局、launch 文件，以及验收探针 |
 | `litearm_dual_arm` | 双 LiteArm 的 MoveIt 2 集成：由单臂描述生成双臂 URDF/SRDF，一个 move_group 内提供 `left_arm`/`right_arm`/`both_arms` 三个组和共享 Planning Scene；左右臂碰撞对默认全部保留，用于双臂互碰检查。含确定性仿真执行桥、双通道 action server、碰撞/同步/fail-closed 验收探针、不带夹爪的同步搬运任务（虚拟托盘 + 双笛卡尔路径）、共享工作空间交替作业任务，以及接两套 side 命名空间控制栈的真机入口（默认只规划，执行需授权/急停/标定门控） |
 | `litearm_obstacle_avoidance` | 机械臂避障包（由原 `litearm_d435i_perception` 和 `litearm_obstacle_avoidance` 合并）：机械臂 + LiteGrip 夹爪的组合描述与 SRDF、复用 `litearm_moveit_config` 的规划参数、`scene.yaml` 静态工位、夹爪全行程保守包络、假硬件干跑栈、Gazebo Classic 仿真栈、执行监督与验收探针。另含 D435i 感知栈（Gazebo 固定外置相机、腕装相机多视角扫描）和真机眼在手外避障栈：手眼标定 TF、C++ `cloud_envelope_filter`（3cm 模型包络 + 飞点过滤）、带停-重规划的 `d435i_supervisor`，以及 RViz 目标 marker / 命令行目标工具 |
+| `litearm_sorting_sim` | 双臂视觉分拣线的独立 MuJoCo 仿真：标准场地、双腕 RGB-D 感知、18 件小件按颜色或形状分入三个收纳盒，以及 3 根 200 mm 长条的双臂交接入格，使用官方 300 s 裁判 |
 
 其中两点在各自文件头部有详细说明，这里只给结论：
 

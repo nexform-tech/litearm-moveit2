@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "description": "标准 18 件小件积木目录（3 颜色 × 3 形状 × 各 2 件）",
+  "colors": {
+    "red": [0.78, 0.10, 0.08],
+    "yellow": [0.95, 0.72, 0.05],
+    "blue": [0.08, 0.28, 0.78]
+  },
+  "shapes": {
+    "square": {
+      "mesh": "assets/meshes/square_2x2.stl",
+      "source_rpy_deg": [0, 0, 0],
+      "size_m": [0.032, 0.032, 0.0237],
+      "mass_kg": 0.015,
+      "collision": "convexHull"
+    },
+    "rectangle": {
+      "mesh": "assets/meshes/rectangle_2x4.stl",
+      "source_rpy_deg": [0, 0, 0],
+      "size_m": [0.064, 0.032, 0.0237],
+      "mass_kg": 0.025,
+      "collision": "convexHull"
+    },
+    "cylinder": {
+      "mesh": "assets/meshes/cylinder_2x2.stl",
+      "source_rpy_deg": [0, 0, 0],
+      "size_m": [0.032, 0.032, 0.0429],
+      "mass_kg": 0.018,
+      "collision": "convexHull"
+    }
+  }
+}

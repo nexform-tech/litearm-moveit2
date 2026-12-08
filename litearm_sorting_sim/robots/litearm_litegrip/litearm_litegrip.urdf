@@ -1,0 +1,371 @@
+<?xml version="1.0"?>
+<robot name="litearm_litegrip">
+  <link name="base_link">
+    <inertial>
+      <origin xyz="2.81253667951e-05 -6.43227523591e-07 0.035374001013" rpy="0 0 0" />
+      <mass value="0.36497438420619" />
+      <inertia ixx="0.00027508277059839" ixy="1.65099426814101E-08" ixz="-1.10419747238207E-08" iyy="0.000251796052277186" iyz="-3.35892691837272E-09" izz="0.000379129430070373" />
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/arm_base_link.obj" />
+      </geometry>
+      <material name="">
+        <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/arm_base_link.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="joint1">
+    <inertial>
+      <origin xyz="-0.000146133585468 0.000193470793874 -0.0219453816949" rpy="0 0 -1.570792654" />
+      <mass value="0.636078434597112" />
+      <inertia ixx="0.000554928228054431" ixy="-4.55301161988916E-08" ixz="-1.01917866356864E-06" iyy="0.00035686918459427" iyz="-1.97490699744841E-06" izz="0.000409439148739974" />
+    </inertial>
+    <visual>
+      <origin xyz="-7.53496500811e-07 -2.2369737164e-07 -0.0634999302" rpy="0 0 -1.570792654" />
+      <geometry>
+        <mesh filename="meshes/arm_joint1.obj" />
+      </geometry>
+      <material name="">
+        <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="-7.53496500811e-07 -2.2369737164e-07 -0.0634999302" rpy="0 0 -1.570792654" />
+      <geometry>
+        <mesh filename="meshes/arm_joint1.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint1" type="revolute">
+    <origin xyz="-2.236946042e-07 7.534973224e-07 0.1332499302" rpy="0 0 1.570792654" />
+    <parent link="base_link" />
+    <child link="joint1" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.827" upper="2.827" effort="97" velocity="1" />
+  </joint>
+  <link name="joint2">
+    <inertial>
+      <origin xyz="-8.21078207118e-05 -0.0821587163611 0.00105358552099" rpy="3.67299999993e-06 -4.10206634986e-10 -3.14159265359" />
+      <mass value="0.515456914852126" />
+      <inertia ixx="0.00153674222793435" ixy="-1.36554621527343E-07" ixz="-2.63371454036248E-07" iyy="0.000304162840487665" iyz="-3.53879331017747E-06" izz="0.00164055447546273" />
+    </inertial>
+    <visual>
+      <origin xyz="-7.53496500811e-07 -6.97999999392e-08 -2.23697371654e-07" rpy="3.67299999993e-06 -4.10206634986e-10 -3.14159265359" />
+      <geometry>
+        <mesh filename="meshes/arm_joint2.obj" />
+      </geometry>
+      <material name="">
+        <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="-7.53496500811e-07 -6.97999999392e-08 -2.23697371654e-07" rpy="3.67299999993e-06 -4.10206634986e-10 -3.14159265359" />
+      <geometry>
+        <mesh filename="meshes/arm_joint2.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint2" type="revolute">
+    <origin xyz="0 0 0" rpy="-1.570796327 0 0" />
+    <parent link="joint1" />
+    <child link="joint2" />
+    <axis xyz="0 0 1" />
+    <limit lower="-1.745" upper="1.745" effort="97" velocity="1" />
+  </joint>
+  <link name="joint3">
+    <inertial>
+      <origin xyz="0.0151128365715 -1.705799098e-05 -0.0526447446602" rpy="0 7.34641020666e-06 -4.37191506449e-10" />
+      <mass value="0.444974391554805" />
+      <inertia ixx="0.000460293043222519" ixy="-1.4662744732344E-06" ixz="-5.5199057730916E-05" iyy="0.000508228692880673" iyz="-1.38363719130019E-06" izz="0.000167116828698354" />
+    </inertial>
+    <visual>
+      <origin xyz="-7.53496500639e-07 1.93149979113e-07 -0.185999930201" rpy="0 7.34641020666e-06 -4.37191506449e-10" />
+      <geometry>
+        <mesh filename="meshes/arm_joint3.obj" />
+      </geometry>
+      <material name="">
+        <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="-7.53496500639e-07 1.93149979113e-07 -0.185999930201" rpy="0 7.34641020666e-06 -4.37191506449e-10" />
+      <geometry>
+        <mesh filename="meshes/arm_joint3.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint3" type="revolute">
+    <origin xyz="0 -0.2995 0" rpy="1.570796327 0 0" />
+    <parent link="joint2" />
+    <child link="joint3" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.827" upper="2.827" effort="27" velocity="1" />
+  </joint>
+  <link name="joint4">
+    <inertial>
+      <origin xyz="-0.0321932257206 -0.0536808516335 -0.000765288723367" rpy="-3.14158898018 4.37189999664e-10 7.34641020666e-06" />
+      <mass value="0.452915913779146" />
+      <inertia ixx="0.00065659114640215" ixy="9.02436623548649E-05" ixz="-2.58424046859373E-08" iyy="0.000313803223850663" iyz="1.19457314344065E-06" izz="0.000833062945045725" />
+    </inertial>
+    <visual>
+      <origin xyz="6.12934772361e-07 2.09369372682e-07 1.931333653e-07" rpy="-3.14158898018 4.37189999664e-10 7.34641020666e-06" />
+      <geometry>
+        <mesh filename="meshes/arm_joint4.obj" />
+      </geometry>
+      <material name="">
+        <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="6.12934772361e-07 2.09369372682e-07 1.931333653e-07" rpy="-3.14158898018 4.37189999664e-10 7.34641020666e-06" />
+      <geometry>
+        <mesh filename="meshes/arm_joint4.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint4" type="revolute">
+    <origin xyz="0.038 0 0" rpy="-1.570796327 0 0" />
+    <parent link="joint3" />
+    <child link="joint4" />
+    <axis xyz="0 0 -1" />
+    <limit lower="-3.089" upper="0.035" effort="27" velocity="1" />
+  </joint>
+  <link name="joint5">
+    <inertial>
+      <origin xyz="2.48550201222e-05 -0.000379842382132 -0.0402748415777" rpy="0 0 3.14159265313" />
+      <mass value="0.39664801139672" />
+      <inertia ixx="0.000207257195288085" ixy="-3.41070060265074E-08" ixz="1.60166343926774E-07" iyy="0.000250632456805587" iyz="2.41817680397516E-07" izz="9.69584040401074E-05" />
+    </inertial>
+    <visual>
+      <origin xyz="1.2406865498e-06 -1.20771033325e-07 -0.137049930209" rpy="0 0 3.14159265313" />
+      <geometry>
+        <mesh filename="meshes/arm_joint5.obj" />
+      </geometry>
+      <material name="">
+        <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="1.2406865498e-06 -1.20771033325e-07 -0.137049930209" rpy="0 0 3.14159265313" />
+      <geometry>
+        <mesh filename="meshes/arm_joint5.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint5" type="revolute">
+    <origin xyz="-0.038 -0.2225 0" rpy="1.570796327 0 0" />
+    <parent link="joint4" />
+    <child link="joint5" />
+    <axis xyz="0 0 1" />
+    <limit lower="-2.827" upper="2.827" effort="12.5" velocity="1" />
+  </joint>
+  <link name="joint6">
+    <inertial>
+      <origin xyz="-0.0525295702641 -0.000199765422662 0.00178326392377" rpy="3.67300000012e-06 -6.69279806427e-10 1.57079632679" />
+      <mass value="0.298816483603102" />
+      <inertia ixx="0.000327755045647847" ixy="-1.40386999264754E-05" ixz="1.18049943240769E-06" iyy="0.000173361870893899" iyz="1.33272964480064E-05" izz="0.000313972870906061" />
+    </inertial>
+    <visual>
+      <origin xyz="-6.97913326604e-08 -1.24068654977e-06 -1.20771033567e-07" rpy="3.67300000012e-06 -6.69279806427e-10 1.57079632679" />
+      <geometry>
+        <mesh filename="meshes/arm_joint6.obj" />
+      </geometry>
+      <material name="">
+        <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="-6.97913326604e-08 -1.24068654977e-06 -1.20771033567e-07" rpy="3.67300000012e-06 -6.69279806427e-10 1.57079632679" />
+      <geometry>
+        <mesh filename="meshes/arm_joint6.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint6" type="revolute">
+    <origin xyz="0 0 0" rpy="0 1.570796327 1.570796327" />
+    <parent link="joint5" />
+    <child link="joint6" />
+    <axis xyz="0 0 -1" />
+    <limit lower="-1.571" upper="1.571" effort="12.5" velocity="1" />
+  </joint>
+  <link name="joint7">
+    <inertial>
+      <origin xyz="-0.0135186932093 -7.426737783e-05 -0.00190773901282" rpy="-3.14158898085 -3.67320510506e-06 3.14158898059" />
+      <mass value="0.152020384552409" />
+      <inertia ixx="4.49829799040021E-05" ixy="6.00696123407458E-08" ixz="3.01955648561988E-07" iyy="4.43798209530301E-05" iyz="-2.60761088192273E-07" izz="6.7711810993187E-05" />
+    </inertial>
+    <visual>
+      <origin xyz="-6.97908335467e-08 1.51030966696e-07 1.24068654992e-06" rpy="-3.14158898085 -3.67320510506e-06 3.14158898059" />
+      <geometry>
+        <mesh filename="meshes/arm_joint7.obj" />
+      </geometry>
+      <material name="">
+        <color rgba="0.752941176470588 0.752941176470588 0.752941176470588 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="-6.97908335467e-08 1.51030966696e-07 1.24068654992e-06" rpy="-3.14158898085 -3.67320510506e-06 3.14158898059" />
+      <geometry>
+        <mesh filename="meshes/arm_joint7.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="joint7" type="revolute">
+    <origin xyz="-0.074 0 0" rpy="1.570796327 0 0" />
+    <parent link="joint6" />
+    <child link="joint7" />
+    <axis xyz="0 0 -1" />
+    <limit lower="-1.571" upper="1.571" effort="12.5" velocity="1" />
+  </joint>
+  <link name="ee_link">
+    <inertial>
+      <origin xyz="-3.29822343931e-07 -3.50373140923e-07 -0.00350323389111" rpy="-2.10100156585e-07 -8.83383916487e-07 3.67273938359e-06" />
+      <mass value="0.0284157347604788" />
+      <inertia ixx="6.67966983467751E-06" ixy="1.67474376584743E-13" ixz="2.71971370018207E-13" iyy="6.67966982267516E-06" iyz="-3.3869129999234E-13" izz="1.29103138360772E-05" />
+    </inertial>
+    <visual>
+      <origin xyz="-3.35619852881e-07 -3.49173807749e-07 2.16796137076e-07" rpy="-2.10100156585e-07 -8.83383916487e-07 3.67273938359e-06" />
+      <geometry>
+        <mesh filename="meshes/arm_ee_link.obj" />
+      </geometry>
+      <material name="">
+        <color rgba="0.501960784313725 0.501960784313725 1 1" />
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="-3.35619852881e-07 -3.49173807749e-07 2.16796137076e-07" rpy="-2.10100156585e-07 -8.83383916487e-07 3.67273938359e-06" />
+      <geometry>
+        <mesh filename="meshes/arm_ee_link.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="ee_link" type="fixed">
+    <origin xyz="-0.05374985299 6.976277736e-07 1.773739393e-06" rpy="0 -1.570788097 -3.462916577e-06" />
+    <parent link="joint7" />
+    <child link="ee_link" />
+    <axis xyz="0 0 0" />
+  </joint>
+  <material name="litegrip_base">
+    <color rgba="0.898039 0.917647 0.929412 1.0" />
+  </material>
+  <material name="litegrip_finger">
+    <color rgba="1.0 1.0 1.0 1.0" />
+  </material>
+  <link name="litegrip_base_footprint" />
+  <joint name="litegrip_base_footprint_joint" type="fixed">
+    <parent link="litegrip_base_footprint" />
+    <child link="litegrip_base_link" />
+    <origin rpy="0 0 0" xyz="0 0 0" />
+  </joint>
+  <link name="litegrip_base_link">
+    <inertial>
+      <origin rpy="0 0 0" xyz="-7.90239142174285E-05 3.69945158980779E-05 -0.0166444528152071" />
+      <mass value="0.506299067530095" />
+      <inertia ixx="0.00014051955761899" ixy="-3.65495959038658E-06" ixz="-5.8232760915628E-07" iyy="0.000308492795970996" iyz="5.76221363581957E-07" izz="0.000345331384983772" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/grip_base_link.obj" />
+      </geometry>
+      <material name="litegrip_base" />
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/grip_base_link.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <link name="litegrip_gripper_opening_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0" />
+      <mass value="0.0001" />
+      <inertia ixx="1e-7" ixy="0" ixz="0" iyy="1e-7" iyz="0" izz="1e-7" />
+    </inertial>
+  </link>
+  <joint name="gripper_opening_joint" type="prismatic">
+    <parent link="litegrip_base_link" />
+    <child link="litegrip_gripper_opening_link" />
+    <origin rpy="0 0 0" xyz="0 0 0" />
+    <axis xyz="1 0 0" />
+    <limit effort="20" lower="0.0" upper="0.085452" velocity="0.2" />
+  </joint>
+  <link name="litegrip_gripper_slider_link1">
+    <inertial>
+      <origin rpy="0 0 0" xyz="0.0133451305147342 -0.00404000727940517 0.0126301584041473" />
+      <mass value="0.0354537367324049" />
+      <inertia ixx="1.73250515551137E-05" ixy="2.99209722680213E-08" ixz="-1.48556364855832E-06" iyy="1.26496403976931E-05" iyz="9.04302312412081E-08" izz="6.96029785351275E-06" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/grip_gripper_slider_link1.obj" />
+      </geometry>
+      <material name="litegrip_finger" />
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/grip_gripper_slider_link1.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="gripper_slide_joint_right" type="prismatic">
+    <origin rpy="0 0 0" xyz="-0.067 0.0010833 0.034083" />
+    <parent link="litegrip_base_link" />
+    <child link="litegrip_gripper_slider_link1" />
+    <axis xyz="1 0 0" />
+    <limit effort="20" lower="0.0" upper="0.042726" velocity="0.2" />
+    <dynamics damping="0.05" friction="0.02" />
+    <mimic joint="gripper_opening_joint" multiplier="-0.5" offset="0.042726" />
+  </joint>
+  <link name="litegrip_gripper_slider_link2">
+    <inertial>
+      <origin rpy="0 0 0" xyz="-0.0133451305147341 0.0040400072794052 0.0126301584041473" />
+      <mass value="0.0354537367324048" />
+      <inertia ixx="1.73250515551138E-05" ixy="2.99209722680244E-08" ixz="1.4855636485583E-06" iyy="1.26496403976931E-05" iyz="-9.04302312413309E-08" izz="6.96029785351283E-06" />
+    </inertial>
+    <visual>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/grip_gripper_slider_link2.obj" />
+      </geometry>
+      <material name="litegrip_finger" />
+    </visual>
+    <collision>
+      <origin rpy="0 0 0" xyz="0 0 0" />
+      <geometry>
+        <mesh filename="meshes/grip_gripper_slider_link2.obj" />
+      </geometry>
+    </collision>
+  </link>
+  <joint name="gripper_slide_joint_left" type="prismatic">
+    <origin rpy="0 0 0" xyz="0.067 -0.0010833 0.034083" />
+    <parent link="litegrip_base_link" />
+    <child link="litegrip_gripper_slider_link2" />
+    <axis xyz="-1 0 0" />
+    <limit effort="20" lower="0.0" upper="0.042726" velocity="0.2" />
+    <dynamics damping="0.05" friction="0.02" />
+    <mimic joint="gripper_opening_joint" multiplier="-0.5" offset="0.042726" />
+  </joint>
+  <joint name="gripper_mount_joint" type="fixed">
+    <origin xyz="0 0 0.0538" rpy="0 0 1.57079633" />
+    <parent link="ee_link" />
+    <child link="litegrip_base_footprint" />
+  </joint>
+  <link name="gripper_tcp_link" />
+  <joint name="gripper_tcp_joint" type="fixed">
+    <origin xyz="0 0 0.0665" rpy="0 0 0" />
+    <parent link="litegrip_base_link" />
+    <child link="gripper_tcp_link" />
+  </joint>
+</robot>
