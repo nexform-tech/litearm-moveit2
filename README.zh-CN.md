@@ -493,7 +493,3 @@ export ROS_DOMAIN_ID=42; export ROS_LOCALHOST_ONLY=1
 
 本仓库遵循 NEXFORM ROBOTICS 的共享仓库规范：[`.nexform-standards.json`](.nexform-standards.json) 里的代理作业规则、
 Conventional Commits，以及每次合入 `main` 时自动执行的 semantic-release 版本管理。
-
-## 许可证
-
-版权所有 © 2026 NEXFORM ROBOTICS。以 [Apache License 2.0](LICENSE) 发布。
